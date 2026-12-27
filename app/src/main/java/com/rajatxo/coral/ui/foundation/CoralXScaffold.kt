@@ -1,12 +1,14 @@
 package com.rajatxo.coral.ui.foundation
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,14 +24,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,18 +63,18 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.vibrancy
 import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.theme.CalSansFamily
-import com.rajatxo.coral.ui.util.CoralTab
+import com.rajatxo.coral.ui.util.LuteaTab
 
 @Composable
 fun CoralXScaffold(
     title: String,
-    activeTab: CoralTab,
-    onTabSelected: (CoralTab) -> Unit,
+    activeTab: LuteaTab,
+    onTabSelected: (LuteaTab) -> Unit,
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onSearchClick: () -> Unit = {},
+    onCreatePlaylist: () -> Unit = {},
+    onPlaylistStyleClick: () -> Unit = {},
     onNavBarLongPress: () -> Unit = {},
-    onSearchLongPress: () -> Unit = {},
     miniPlayer: @Composable (() -> Unit) = {},
     onBackdropReady: (com.kyant.backdrop.backdrops.LayerBackdrop) -> Unit = {},
     content: @Composable () -> Unit
@@ -94,6 +101,18 @@ fun CoralXScaffold(
         drawContent()
     }
 
+    // Local search state shared with the playlist wheel (LuteaArc).
+    var searchOpen by remember { mutableStateOf(false) }
+    val searchOpenState = remember { derivedStateOf { searchOpen } }
+    var showLibraryMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(activeTab) {
+        if (activeTab != LuteaTab.Library) {
+            searchOpen = false
+            showLibraryMenu = false
+        }
+    }
+    BackHandler(enabled = searchOpen) { searchOpen = false }
+
     // ★ Notify parent that backdrop is ready
     androidx.compose.runtime.LaunchedEffect(glassBackdrop) {
         onBackdropReady(glassBackdrop)
@@ -101,7 +120,9 @@ fun CoralXScaffold(
 
     CompositionLocalProvider(
         LocalCoralXWindowInsets provides insets,
-        LocalGlassBackdrop provides glassBackdrop
+        LocalGlassBackdrop provides glassBackdrop,
+        LocalSearchOpen provides searchOpenState,
+        LocalSearchTrigger provides { searchOpen = true },
     ) {
         Box(
             modifier = Modifier
@@ -173,60 +194,92 @@ fun CoralXScaffold(
                 }
             }
 
-            // Header row: profile + title + settings
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(Dimensions.TopBarHeight)
-                    .padding(horizontal = Dimensions.NavBarHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Header row: profile + title + settings.
+            // On the Library tab the playlist wheel draws its own title at
+            // top-left, so only the settings/close button floats at the end.
+            if (activeTab == LuteaTab.Library) {
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(end = 12.dp, top = 4.dp)
                         .size(Dimensions.TopBarIconTouchSize)
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = onProfileClick
+                            onClick = {
+                                if (searchOpen) {
+                                    searchOpen = false
+                                } else {
+                                    showLibraryMenu = true
+                                }
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = CoralXIcons.CircleUser,
-                        contentDescription = "Profile",
+                        imageVector = if (searchOpen) CoralXIcons.Close else CoralXIcons.Cog,
+                        contentDescription = if (searchOpen) "Close search" else "Library menu",
                         tint = Color.White,
                         modifier = Modifier.size(Dimensions.TopBarIconSize)
                     )
                 }
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = Dimensions.TitleFontSize.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = CalSansFamily,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
+            } else {
+                Row(
                     modifier = Modifier
-                        .size(Dimensions.TopBarIconTouchSize)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onSettingsClick
-                        ),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(Dimensions.TopBarHeight)
+                        .padding(horizontal = Dimensions.NavBarHorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = CoralXIcons.Cog,
-                        contentDescription = "Settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(Dimensions.TopBarIconSize)
+                    Box(
+                        modifier = Modifier
+                            .size(Dimensions.TopBarIconTouchSize)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onProfileClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = CoralXIcons.CircleUser,
+                            contentDescription = "Profile",
+                            tint = Color.White,
+                            modifier = Modifier.size(Dimensions.TopBarIconSize)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = Dimensions.TitleFontSize.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CalSansFamily,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(Dimensions.TopBarIconTouchSize)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onSettingsClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = CoralXIcons.Cog,
+                            contentDescription = "Settings",
+                            tint = Color.White,
+                            modifier = Modifier.size(Dimensions.TopBarIconSize)
+                        )
+                    }
                 }
             }
 
@@ -251,73 +304,79 @@ fun CoralXScaffold(
                 miniPlayer()
             }
 
-            // ★ Read Cynthia customization prefs for size/shape only (position via Row layout)
-            val navCustom by com.rajatxo.coral.data.prefs.CynthiaNavBarCustomization
-                .customization.collectAsState()
-            val searchCustom by com.rajatxo.coral.data.prefs.CynthiaSearchFabCustomization
-                .customization.collectAsState()
-
-            // Bottom: TabCapsule + Search FAB — v0.5.48 layout (Row, BottomCenter)
+            // Bottom: Lutea's 4-tab fluid nav capsule (Home, Search, Effect, Library).
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimensions.NavBarHorizontalPadding)
                     .padding(bottom = effBottomDp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Nav bar — wrapped with CountdownLongPress for 3-2-1 timer
                 com.rajatxo.coral.ui.components.CountdownLongPress(
                     onLongPressComplete = onNavBarLongPress
                 ) {
-                    CoralXTabCapsule(
-                        tabs = CoralTab.entries.toList(),
+                    LuteaTabCapsule(
+                        tabs = LuteaTab.entries.toList(),
                         activeTab = activeTab,
                         onTabSelected = onTabSelected,
                         backdrop = glassBackdrop,
-                        customWidth = navCustom.widthDp.dp,
-                        customHeight = navCustom.heightDp.dp,
-                        customShape = navCustom.shape.toComposeShape(navCustom.cornerRadiusDp, navCustom.widthDp)
                     )
-                }
-                Spacer(modifier = Modifier.width(Dimensions.NavSearchGap))
-                // Search FAB — wrapped with CountdownLongPress
-                com.rajatxo.coral.ui.components.CountdownLongPress(
-                    onLongPressComplete = onSearchLongPress
-                ) {
-                    val fabShape = searchCustom.shape.toComposeShape(searchCustom.cornerRadiusDp, searchCustom.sizeDp)
-                    Box(
-                        modifier = Modifier
-                            .size(searchCustom.sizeDp.dp)
-                            .clip(fabShape)
-                            .drawBackdrop(
-                                backdrop = glassBackdrop,
-                                shape = { fabShape },
-                                effects = {
-                                    vibrancy()
-                                    colorControls(brightness = 0.05f, contrast = 1f, saturation = 1.5f)
-                                    blur(18f.dp.toPx())
-                                },
-                                onDrawSurface = { drawRect(Color.Black.copy(alpha = 0.35f)) }
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), fabShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onSearchClick
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CoralXIcons.Search,
-                            contentDescription = "Search",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
                 }
             }
         }
+
+        if (showLibraryMenu) {
+            AlertDialog(
+                onDismissRequest = { showLibraryMenu = false },
+                title = {
+                    Text(
+                        text = "Library",
+                        color = Color.White,
+                        fontFamily = CalSansFamily,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LibraryMenuRow("New playlist") {
+                            showLibraryMenu = false
+                            onCreatePlaylist()
+                        }
+                        LibraryMenuRow("Playlist style") {
+                            showLibraryMenu = false
+                            onPlaylistStyleClick()
+                        }
+                        LibraryMenuRow("Settings") {
+                            showLibraryMenu = false
+                            onSettingsClick()
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showLibraryMenu = false }) { Text("Close") }
+                },
+            )
+        }
     }
+}
+
+@Composable
+private fun LibraryMenuRow(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        color = Color.White,
+        fontSize = 15.sp,
+        fontFamily = CalSansFamily,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 12.dp),
+    )
 }

@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,12 +31,20 @@ import com.rajatxo.coral.theme.CoralXTheme
 import com.rajatxo.coral.ui.foundation.CoralXScaffold
 import com.rajatxo.coral.ui.player.MiniPlayer
 import com.rajatxo.coral.ui.player.Spiral2Player
+import com.rajatxo.coral.data.model.Playlist
+import com.rajatxo.coral.data.store.PlaylistStore
+import com.rajatxo.coral.ui.player.LocalPlayerNavigation
+import com.rajatxo.coral.ui.player.PlayerNavigation
+import com.rajatxo.coral.ui.screens.CoralEffectScreen
+import com.rajatxo.coral.ui.screens.CoralSearchScreen
+import com.rajatxo.coral.ui.screens.CreatePlaylistDialog
+import com.rajatxo.coral.ui.screens.LibraryWheelContent
+import com.rajatxo.coral.ui.screens.PlaylistStylePickerDialog
 import com.rajatxo.coral.ui.screens.PermissionScreen
-import com.rajatxo.coral.ui.screens.PlaylistsScreen
+import com.rajatxo.coral.ui.screens.PlaylistDetailHost
 import com.rajatxo.coral.ui.screens.QuickPicksScreen
 import com.rajatxo.coral.ui.screens.SettingsScreen
-import com.rajatxo.coral.ui.screens.SongsScreen
-import com.rajatxo.coral.ui.util.CoralTab
+import com.rajatxo.coral.ui.util.LuteaTab
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,11 +123,46 @@ private fun CoralXRoot() {
         return
     }
 
-    var activeTab by remember { mutableStateOf(CoralTab.QuickPicks) }
+    var activeTab by remember { mutableStateOf(LuteaTab.Library) }
+    var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var showStylePicker by remember { mutableStateOf(false) }
+    val allPlaylists by PlaylistStore.playlists.collectAsState()
+    LaunchedEffect(allPlaylists) {
+        selectedPlaylist?.let { sel ->
+            allPlaylists.firstOrNull { it.id == sel.id }?.let { latest ->
+                if (latest != sel) selectedPlaylist = latest
+            }
+        }
+    }
+
+    // ★ Lutea's full-screen playlist detail page (with its own nav + player).
+    selectedPlaylist?.let { playlist ->
+        val playerNav = remember {
+            PlayerNavigation(
+                onAlbumClick = {},
+                onArtistClick = {},
+            )
+        }
+        CompositionLocalProvider(LocalPlayerNavigation provides playerNav) {
+            PlaylistDetailHost(
+                playlist = playlist,
+                activeTab = activeTab,
+                onBack = { selectedPlaylist = null },
+                onTabSelected = { tab ->
+                    selectedPlaylist = null
+                    activeTab = tab
+                },
+            )
+        }
+        return
+    }
+
     val title = when (activeTab) {
-        CoralTab.QuickPicks -> "Quick picks"
-        CoralTab.Songs -> "Songs"
-        CoralTab.Playlists -> "Playlists"
+        LuteaTab.Home -> "Quick picks"
+        LuteaTab.Search -> "Search"
+        LuteaTab.Effect -> "Effect"
+        LuteaTab.Library -> ""
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -127,12 +171,10 @@ private fun CoralXRoot() {
             activeTab = activeTab,
             onTabSelected = { activeTab = it },
             onSettingsClick = { showSettings = true },
+            onCreatePlaylist = { showCreatePlaylist = true },
+            onPlaylistStyleClick = { showStylePicker = true },
             onNavBarLongPress = {
                 customizationMode = com.rajatxo.coral.ui.cynthia.CustomizationMode.NAV_BAR
-                showCustomization = true
-            },
-            onSearchLongPress = {
-                customizationMode = com.rajatxo.coral.ui.cynthia.CustomizationMode.SEARCH_FAB
                 showCustomization = true
             },
             onBackdropReady = { backdrop -> glassBackdrop = backdrop },
@@ -152,14 +194,17 @@ private fun CoralXRoot() {
             }
         ) {
             when (activeTab) {
-                CoralTab.QuickPicks -> QuickPicksScreen(
+                LuteaTab.Home -> QuickPicksScreen(
                     onTopCardClick = { song ->
                         topCardSong = song
                         showTopCard = true
                     }
                 )
-                CoralTab.Songs -> SongsScreen()
-                CoralTab.Playlists -> PlaylistsScreen()
+                LuteaTab.Search -> CoralSearchScreen()
+                LuteaTab.Effect -> CoralEffectScreen()
+                LuteaTab.Library -> LibraryWheelContent(
+                    onOpenPlaylist = { selectedPlaylist = it }
+                )
             }
         }
 
@@ -198,5 +243,12 @@ private fun CoralXRoot() {
             backdrop = glassBackdrop,
             mode = customizationMode
         )
+    }
+
+    if (showCreatePlaylist) {
+        CreatePlaylistDialog(onDismiss = { showCreatePlaylist = false })
+    }
+    if (showStylePicker) {
+        PlaylistStylePickerDialog(onDismiss = { showStylePicker = false })
     }
 }

@@ -31,5 +31,12 @@ class CoralApplication : Application() {
         com.rajatxo.coral.data.prefs.CynthiaSearchFabPosition.init(this)
         // ★ Lyrics picker highlight animation (PULSE_RING / SUN_GLOW)
         com.rajatxo.coral.data.prefs.LyricsAnimationManager.init(this)
+        // ★ Lutea playlist/player stores
+        com.rajatxo.coral.data.store.PlaylistStore.init(this)
+        com.rajatxo.coral.data.store.SongEditStore.init(this)
+        com.rajatxo.coral.data.store.FavouriteStore.init(this)
+        com.rajatxo.coral.data.store.PlaybackStatsStore.init(this)
+        com.rajatxo.coral.data.prefs.PlaylistStyleManager.init(this)
+        com.rajatxo.coral.data.prefs.UserNameManager.init(this)
     }
 }
