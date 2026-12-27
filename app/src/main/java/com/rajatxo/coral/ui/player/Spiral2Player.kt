@@ -1,6 +1,7 @@
 package com.rajatxo.coral.ui.player
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -71,6 +72,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.rajatxo.coral.lyrics.LyricLine
+import com.rajatxo.coral.lyrics.Lyrics
+import com.rajatxo.coral.lyrics.LyricsQuery
+import com.rajatxo.coral.lyrics.LyricsRepository
+import com.rajatxo.coral.lyrics.SyncType
 import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.theme.CalSansFamily
@@ -208,141 +214,74 @@ fun Spiral2Player(
         }
     }
 
-    // ─── Lyrics state ─────────────────────────────────────────────
-    // ★ Lyrics source priority (top to bottom):
-    //   1. EMBEDDED in the audio file (via TagLib — TTML, ID3 SYLT/USLT, Vorbis LYRICS)
-    //      → No network needed, 100% offline, the user's own file's lyrics.
-    //   2. IMPORTED .lrc / pasted lyrics (user explicitly chose these via Import/Paste)
-    //   3. CACHED fetched lyrics (from previous network fetch — instant, offline)
-    //   4. NETWORK: LrcLib → KuGou → NetEase
-    val lyricsRepository = remember { com.rajatxo.coral.data.lyrics.LyricsRepository(context) }
-    val embeddedReader = remember { com.rajatxo.coral.data.lyrics.EmbeddedLyricsReader(context) }
-    var lyricData by remember { mutableStateOf<com.rajatxo.coral.data.lyrics.Lyric?>(null) }
+    // ─── Lyrics state (Lutea providers: LRCLIB, Better Lyrics, LyricsPlus, SimpMusic) ───
+    val lyricsRepository = remember { LyricsRepository(context) }
+    var lyrics by remember { mutableStateOf<Lyrics?>(null) }
     var isLyricsLoading by remember { mutableStateOf(false) }
-    var showLyricsSheet by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
 
-    // ★ AUTO-FETCH on song change. Keyed on song?.uri (so switching songs
-    //   re-fetches) + song?.title + song?.artist (so title-only edits also
-    //   re-fetch). Uses TagLib for embedded — separate native handle from
-    //   ExoPlayer, so it's safe to call during playback (no silence bug).
-    LaunchedEffect(song?.id, song?.title, song?.artist) {
-        val title = song?.title
-        val artist = song?.artist
-        if (title.isNullOrBlank() || artist.isNullOrBlank()) {
-            lyricData = null
-            isLyricsLoading = false
-            return@LaunchedEffect
-        }
-        // ★ Capture non-null locals — Kotlin doesn't smart-cast Compose state
-        //   vals across withContext lambda boundaries.
-        val safeTitle = title
-        val safeArtist = artist
-        val safeAlbum = song?.album
-        val safeArtUri = song?.albumArtUri
-        val safeSongUri = song?.uri
-        isLyricsLoading = true
-
-        // 1. EMBEDDED lyrics via TagLib (PRIMARY source — user's own file)
-        //    TagLib reads ID3 SYLT/USLT, Vorbis LYRICS, M4A ©lyr — any format.
-        //    Returns raw text (could be plain, LRC, Enhanced LRC, or TTML).
-        //    The downstream parser handles all of these.
-        if (safeSongUri != null) {
-            val embeddedRaw = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                embeddedReader.readEmbeddedLyrics(safeSongUri)
-            }
-            if (!embeddedRaw.isNullOrBlank()) {
-                val parsedLines = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    com.rajatxo.coral.data.lyrics.LrcParser.parse(embeddedRaw)
-                }
-                if (parsedLines.isNotEmpty()) {
-                    val hasWordSync = parsedLines.any { it.hasWordSync }
-                    val hasTimestamps = parsedLines.any { it.timeMs >= 0 }
-                    lyricData = com.rajatxo.coral.data.lyrics.Lyric(
-                        synced = hasTimestamps,
-                        lines = parsedLines,
-                        source = com.rajatxo.coral.data.lyrics.LyricSource.EMBEDDED,
-                        trackName = safeTitle,
-                        artistName = safeArtist,
-                        hasWordSync = hasWordSync,
-                        rawText = embeddedRaw
-                    )
-                    isLyricsLoading = false
-                    return@LaunchedEffect
-                }
-            }
-        }
-
-        // 2. IMPORTED .lrc (user explicitly imported/pasted these — high priority)
-        val imported = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            lyricsRepository.getImportedLrc(safeTitle, safeArtist)
-        }
-        if (imported != null) {
-            lyricData = imported
-            isLyricsLoading = false
-            return@LaunchedEffect
-        }
-        // 3. CACHED fetched lyrics (instant, offline)
-        val cached = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            lyricsRepository.getLyrics(safeTitle, safeArtist, safeAlbum, durationMs)
-        }
-        if (cached != null) {
-            lyricData = cached
-            isLyricsLoading = false
-            return@LaunchedEffect
-        }
-        // 4. NETWORK fetch: LrcLib → KuGou → NetEase
-        try {
-            val fetched = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                lyricsRepository.fetchFromNetwork(safeTitle, safeArtist, safeAlbum, durationMs)
-            }
-            lyricData = fetched
-        } catch (_: Exception) { }
-        isLyricsLoading = false
+    // System back closes lyrics first, then the player — never the app.
+    BackHandler {
+        if (showLyrics) showLyrics = false else onDismiss()
     }
 
-    // ★ Active line index — binary search for the current line based on position
-    val activeLineIndex = if (lyricData != null && lyricData!!.synced && lyricData!!.lines.isNotEmpty()) {
-        findActiveLineIndex(lyricData!!.lines, positionMs)
+    LaunchedEffect(song?.id, song?.title, song?.artist) {
+        val current = song
+        if (current == null) {
+            lyrics = null
+            isLyricsLoading = false
+            return@LaunchedEffect
+        }
+        lyrics = null
+        isLyricsLoading = true
+        lyricsRepository.load(
+            LyricsQuery(
+                title = current.title,
+                artist = current.artist,
+                album = current.album,
+                durationMs = current.duration,
+            )
+        ).collect { result ->
+            if (result != null) lyrics = result
+            isLyricsLoading = false
+        }
+    }
+
+    val syncedLyrics = lyrics?.sync != SyncType.NONE
+    val activeLineIndex = if (lyrics != null && syncedLyrics) {
+        activeLyricsLineIndex(lyrics!!.lines, positionMs)
     } else -1
 
     // ★ Current lyric line plain text (used to compute the strip display)
     val lyricLineText = when {
-        isLyricsLoading && lyricData == null -> "Loading..."
-        lyricData != null && lyricData!!.synced && activeLineIndex >= 0 ->
-            lyricData!!.lines[activeLineIndex].text.ifBlank { "♪" }
-        lyricData != null && lyricData!!.synced && lyricData!!.lines.isNotEmpty() -> {
-            val idx = activeLineIndex.coerceIn(0, lyricData!!.lines.lastIndex)
-            lyricData!!.lines[idx].text.ifBlank { "♪" }
-        }
-        lyricData != null && !lyricData!!.synced && lyricData!!.lines.isNotEmpty() -> "♪"
-        else -> "No Lyrics Available"
+        isLyricsLoading && lyrics == null -> "Loading..."
+        lyrics == null -> "No Lyrics Available"
+        !syncedLyrics || lyrics!!.isInstrumental || lyrics!!.lines.isEmpty() -> "♪"
+        activeLineIndex >= 0 -> lyrics!!.lines[activeLineIndex].text.ifBlank { "♪" }
+        else -> lyrics!!.lines.first().text.ifBlank { "♪" }
     }
 
     // ★ Build word-by-word annotated string for the lyrics strip
-    //   - If the active line has word sync (Enhanced LRC / TTML):
-    //     active/past words = WHITE BOLD, future words = WHITE 35%
-    //   - Otherwise: whole line as WHITE
+    //   - active/past tokens = WHITE BOLD, future tokens = WHITE 35%
     //   - Recomputes on every positionMs update so the highlight tracks the
     //     playhead in real time (per-word granularity).
     val lyricStripText: androidx.compose.ui.text.AnnotatedString = if (
-        lyricData != null && lyricData!!.synced && activeLineIndex >= 0
+        lyrics != null && syncedLyrics && activeLineIndex >= 0
     ) {
-        val activeLine = lyricData!!.lines[activeLineIndex]
-        if (activeLine.hasWordSync && activeLine.words != null) {
+        val activeLine = lyrics!!.lines[activeLineIndex]
+        if (activeLine.tokens.isNotEmpty()) {
             buildAnnotatedString {
-                activeLine.words.forEach { word ->
-                    val isWordActiveOrPast = positionMs >= word.startTime
-                    if (isWordActiveOrPast) {
+                activeLine.tokens.forEach { token ->
+                    if (positionMs >= token.startMs) {
                         withStyle(SpanStyle(
                             color = Color.White,
                             fontWeight = FontWeight.Bold
-                        )) { append(word.text) }
+                        )) { append(token.text) }
                     } else {
                         withStyle(SpanStyle(
                             color = Color.White.copy(alpha = 0.35f)
-                        )) { append(word.text) }
+                        )) { append(token.text) }
                     }
-                    append(" ")
                 }
             }
         } else {
@@ -731,7 +670,7 @@ fun Spiral2Player(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { showLyricsSheet = true },
+                            ) { showLyrics = true },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Marquee holds Text + Chevron together so the chevron
@@ -914,51 +853,24 @@ fun Spiral2Player(
             }
         }
 
-        // ─── Lyrics Sheet overlay (full-screen karaoke page) ────────
-        // Opens when user taps the lyrics strip. Renders the full cinematic
-        // lyrics sheet with word-by-word karaoke animation, tap-to-seek,
-        // and the 3-dot menu (Fetch, Import LRC, Paste Lyrics).
-        if (showLyricsSheet) {
-            com.rajatxo.coral.ui.lyrics.LyricsSheet(
-                trackName = song?.title ?: "",
-                artistName = song?.artist ?: "",
-                albumName = song?.album,
-                durationMs = durationMs,
-                currentPositionMs = positionMs,
-                isPlaying = isPlaying,
-                onDismiss = { showLyricsSheet = false },
-                onSeek = { ms -> playback.seekTo(ms) },
-                albumArtUri = artUri,
-                onLyricsFetched = { fetched ->
-                    if (fetched != null) lyricData = fetched
-                }
+        // ─── Lyrics page overlay (Lutea word-by-word animation, no controls) ──
+        if (showLyrics) {
+            com.rajatxo.coral.ui.screens.LyricsScreen(
+                onClose = { showLyrics = false },
             )
         }
     }
 }
 
-/**
- * Binary search for the active lyric line at the given position.
- * Returns -1 if no line is active yet (position before first line).
- */
-private fun findActiveLineIndex(
-    lines: List<com.rajatxo.coral.data.lyrics.LyricLine>,
+/** Index of the active non-background lyric line, or -1 before the first line. */
+private fun activeLyricsLineIndex(
+    lines: List<LyricLine>,
     positionMs: Long
 ): Int {
-    if (lines.isEmpty()) return -1
-    var lo = 0
-    var hi = lines.lastIndex
     var result = -1
-    while (lo <= hi) {
-        val mid = (lo + hi) / 2
-        if (lines[mid].timeMs in 0..positionMs) {
-            result = mid
-            lo = mid + 1
-        } else if (lines[mid].timeMs > positionMs) {
-            hi = mid - 1
-        } else {
-            lo = mid + 1
-        }
+    for (i in lines.indices) {
+        if (lines[i].startMs > positionMs) break
+        if (!lines[i].isBackground) result = i
     }
     return result
 }

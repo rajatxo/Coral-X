@@ -139,8 +139,14 @@ import kotlin.math.sin
  *  - Law 1: statusBarsPadding() on the "+ New Playlist" capsule
  *  - Edge-to-edge: MainActivity already set DecorFitsSystemWindows = false
  */
+class LuteaSearchState {
+    var query by mutableStateOf("")
+    val history = androidx.compose.runtime.mutableStateListOf<String>()
+}
+
 @Composable
 fun LuteaArc(
+    searchState: LuteaSearchState,
     modifier: Modifier = Modifier,
     accentColor: Color = Color(0xFFF4B400),
     onOpenPlaylist: (Playlist) -> Unit = {},
@@ -154,9 +160,7 @@ fun LuteaArc(
     val playlists by PlaylistStore.playlists.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    // ── Search state (hoisted so the wheel can filter playlists) ──
-    var searchQuery by remember { mutableStateOf("") }
-    val searchHistory = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    // ── Search state (hoisted so the header sits above the frost) ──
     val searchOpenState by LocalSearchOpen.current
 
     // ── Wheel rotation state (Animatable for physics fling + spring snap) ──
@@ -269,9 +273,9 @@ fun LuteaArc(
     //    On first letter: rotate one full cycle (for animation flourish) then
     //    settle on the first matching playlist. Non-matching items get alpha=0
     //    in the text overlay (eliminated from view).
-    LaunchedEffect(searchQuery, playlists) {
-        if (searchQuery.isNotBlank() && playlists.isNotEmpty()) {
-            val query = searchQuery.trim()
+    LaunchedEffect(searchState.query, playlists) {
+        if (searchState.query.isNotBlank() && playlists.isNotEmpty()) {
+            val query = searchState.query.trim()
             val firstMatch = playlists.indexOfFirst {
                 it.name.startsWith(query, ignoreCase = true)
             }
@@ -293,23 +297,23 @@ fun LuteaArc(
 
     // ── When search closes, save query to history ──
     LaunchedEffect(searchOpenState) {
-        if (!searchOpenState && searchQuery.isNotBlank()) {
-            val query = searchQuery.trim()
-            if (query !in searchHistory) {
-                searchHistory.add(0, query)  // most recent first
+        if (!searchOpenState && searchState.query.isNotBlank()) {
+            val query = searchState.query.trim()
+            if (query !in searchState.history) {
+                searchState.history.add(0, query)  // most recent first
                 // Keep max 8 history items
-                while (searchHistory.size > 8) {
-                    searchHistory.removeAt(searchHistory.lastIndex)
+                while (searchState.history.size > 8) {
+                    searchState.history.removeAt(searchState.history.lastIndex)
                 }
             }
-            searchQuery = ""  // clear query when search closes
+            searchState.query = ""  // clear query when search closes
         }
     }
 
     // Helper: does a playlist match the current search query?
     fun matchesSearch(name: String): Boolean {
-        if (searchQuery.isBlank()) return true
-        return name.startsWith(searchQuery.trim(), ignoreCase = true)
+        if (searchState.query.isBlank()) return true
+        return name.startsWith(searchState.query.trim(), ignoreCase = true)
     }
 
     // ── Create Playlist dialog ──
@@ -797,230 +801,233 @@ fun LuteaArc(
         }
 
             } // end if (playlists.isNotEmpty()) — arc + slider
+    }
+}
 
-        // ──────────────────────────────────────────────────────────────
-        // ★ Title — EACH WORD IS A SEPARATE LAYER. When search opens:
-        //   1. Username "(name)," + "here" FADE OUT (alpha → 0).
-        //   2. Remaining words SHRINK + slide to one line: "Search your playlist".
-        //   3. Search capsule FADES IN at line 2's Y + 6dp gap, full width.
-        //   The menu button (in LuteaScaffold) fades out and a cross icon
-        //   fades in at its position — tapping the cross closes the search.
-        // ──────────────────────────────────────────────────────────────
-        val onSearchTrigger = LocalSearchTrigger.current
-        val userName by UserNameManager.state
-        val searchOpen by LocalSearchOpen.current
+/**
+ * Playlist-wheel title + search field. Rendered by the scaffold ABOVE the
+ * top frost so the header text stays sharp.
+ */
+@Composable
+fun LuteaArcHeader(
+    searchState: LuteaSearchState,
+    modifier: Modifier = Modifier,
+    titleFontSize: Int = 28,
+) {
+    val onSearchTrigger = LocalSearchTrigger.current
+    val userName by UserNameManager.state
+    val searchOpen by LocalSearchOpen.current
+    val searchQuery = searchState.query
+    val searchHistory = searchState.history
 
-        val words = remember(userName) {
-            listOf("$userName,", " Search", " your", " playlist", " here")
+    val words = remember(userName) {
+        listOf("$userName,", " Search", " your", " playlist", " here")
+    }
+    val wordColors = listOf(
+        Color.White, Color.White.copy(alpha = 0.5f), Color.White, Color.White, Color.White,
+    )
+
+    val bigFontSize = titleFontSize.toFloat()
+    val smallFontSize = (titleFontSize - 6).toFloat()
+
+    val currentFontSize by animateFloatAsState(
+        targetValue = if (searchOpen) smallFontSize else bigFontSize,
+        animationSpec = tween(300, easing = FastOutSlowInEasing), label = "titleSize"
+    )
+    val searchProgress by animateFloatAsState(
+        targetValue = if (searchOpen) 1f else 0f,
+        animationSpec = tween(400, easing = FastOutSlowInEasing), label = "searchProgress"
+    )
+    val fadeProgress by animateFloatAsState(
+        targetValue = if (searchOpen) 0f else 1f,
+        animationSpec = tween(300, easing = FastOutSlowInEasing), label = "fadeProgress"
+    )
+
+    val textMeasurer = rememberTextMeasurer()
+    val baseStyle = TextStyle(fontFamily = CalSansFamily, fontWeight = FontWeight.Bold)
+    val measuredBig = remember(titleFontSize, userName) {
+        words.map { textMeasurer.measure(it, baseStyle.copy(fontSize = bigFontSize.sp)) }
+    }
+    val measuredSmall = remember(titleFontSize, userName) {
+        words.map { textMeasurer.measure(it, baseStyle.copy(fontSize = smallFontSize.sp)) }
+    }
+
+    val arcDensity = LocalDensity.current
+    val line1Ypx = 0f
+    val line2Ypx = measuredBig[0].size.height.toFloat() + with(arcDensity) { 6.dp.toPx() }
+
+    val posA = listOf(
+        Offset(0f, line1Ypx),
+        Offset(measuredBig[0].size.width.toFloat(), line1Ypx),
+        Offset(0f, line2Ypx),
+        Offset(measuredBig[2].size.width.toFloat(), line2Ypx),
+        Offset(measuredBig[2].size.width + measuredBig[3].size.width.toFloat(), line2Ypx),
+    )
+    val s1 = measuredSmall[1].size.width.toFloat()
+    val s2 = measuredSmall[2].size.width.toFloat()
+    val posB = listOf(
+        Offset(0f, line1Ypx),
+        Offset(0f, line1Ypx),
+        Offset(s1, line1Ypx),
+        Offset(s1 + s2, line1Ypx),
+        Offset(0f, line2Ypx),
+    )
+
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            kotlinx.coroutines.delay(200)
+            runCatching { searchFocusRequester.requestFocus() }
         }
-        val wordColors = listOf(
-            Color.White, Color.White.copy(alpha = 0.5f), Color.White, Color.White, Color.White,
-        )
+    }
 
-        val bigFontSize = titleFontSize.toFloat()
-        val smallFontSize = (titleFontSize - 6).toFloat()
-
-        val currentFontSize by animateFloatAsState(
-            targetValue = if (searchOpen) smallFontSize else bigFontSize,
-            animationSpec = tween(300, easing = FastOutSlowInEasing), label = "titleSize"
-        )
-        val searchProgress by animateFloatAsState(
-            targetValue = if (searchOpen) 1f else 0f,
-            animationSpec = tween(400, easing = FastOutSlowInEasing), label = "searchProgress"
-        )
-        val fadeProgress by animateFloatAsState(
-            targetValue = if (searchOpen) 0f else 1f,
-            animationSpec = tween(300, easing = FastOutSlowInEasing), label = "fadeProgress"
-        )
-
-        val textMeasurer = rememberTextMeasurer()
-        val baseStyle = TextStyle(fontFamily = CalSansFamily, fontWeight = FontWeight.Bold)
-        val measuredBig = remember(titleFontSize, userName) {
-            words.map { textMeasurer.measure(it, baseStyle.copy(fontSize = bigFontSize.sp)) }
-        }
-        val measuredSmall = remember(titleFontSize, userName) {
-            words.map { textMeasurer.measure(it, baseStyle.copy(fontSize = smallFontSize.sp)) }
-        }
-
-        val arcDensity = LocalDensity.current
-        val line1Ypx = 0f
-        val line2Ypx = measuredBig[0].size.height.toFloat() + with(arcDensity) { 6.dp.toPx() }
-
-        val posA = listOf(
-            Offset(0f, line1Ypx),
-            Offset(measuredBig[0].size.width.toFloat(), line1Ypx),
-            Offset(0f, line2Ypx),
-            Offset(measuredBig[2].size.width.toFloat(), line2Ypx),
-            Offset(measuredBig[2].size.width + measuredBig[3].size.width.toFloat(), line2Ypx),
-        )
-        val s1 = measuredSmall[1].size.width.toFloat()
-        val s2 = measuredSmall[2].size.width.toFloat()
-        val posB = listOf(
-            Offset(0f, line1Ypx),
-            Offset(0f, line1Ypx),
-            Offset(s1, line1Ypx),
-            Offset(s1 + s2, line1Ypx),
-            Offset(0f, line2Ypx),
-        )
-
-        val searchFocusRequester = remember { FocusRequester() }
-        // searchQuery is hoisted to the function level — shared with the wheel.
-        LaunchedEffect(searchOpen) {
-            if (searchOpen) {
-                kotlinx.coroutines.delay(200)
-                runCatching { searchFocusRequester.requestFocus() }
-            }
+    BoxWithConstraints(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(start = 24.dp, top = 16.dp, end = 24.dp)
+            .fillMaxWidth()
+    ) {
+        // ── 5 word layers ──
+        words.forEachIndexed { i, word ->
+            val px = lerp(posA[i].x, posB[i].x, searchProgress)
+            val py = lerp(posA[i].y, posB[i].y, searchProgress)
+            val wordAlpha = if (i == 0 || i == 4) fadeProgress else 1f
+            Text(
+                text = word,
+                color = wordColors[i],
+                fontSize = currentFontSize.sp,
+                fontFamily = CalSansFamily,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .graphicsLayer { alpha = wordAlpha }
+                    .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
+                    .then(
+                        if (i == 1) Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSearchTrigger() }
+                        else Modifier
+                    )
+            )
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = 24.dp, top = 16.dp, end = 24.dp)
-                .fillMaxWidth()
-        ) {
-            // ── 5 word layers ──
-            words.forEachIndexed { i, word ->
-                val px = lerp(posA[i].x, posB[i].x, searchProgress)
-                val py = lerp(posA[i].y, posB[i].y, searchProgress)
-                val wordAlpha = if (i == 0 || i == 4) fadeProgress else 1f
-                Text(
-                    text = word,
-                    color = wordColors[i],
-                    fontSize = currentFontSize.sp,
-                    fontFamily = CalSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .graphicsLayer { alpha = wordAlpha }
-                        .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
-                        .then(
-                            if (i == 1) Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSearchTrigger() }
-                            else Modifier
+        // ── Search capsule ── full width, at line 2's Y + 6dp gap.
+        //    Fades in as searchProgress → 1.
+        if (searchProgress > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(0, line2Ypx.roundToInt()) }
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .graphicsLayer { alpha = searchProgress }
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.95f),
+                                Color(0xFFB0B0B0).copy(alpha = 0.85f)
+                            )
                         )
+                    )
+                    .padding(horizontal = 12.dp)
+            ) {
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { next ->
+                        searchState.query = next
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()  // ★ fill capsule height so cursor centers vertically
+                        .focusRequester(searchFocusRequester),
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = Color(0xFF1C1C1E),
+                        fontSize = 14.sp,
+                        fontFamily = CalSansFamily,
+                    ),
+                    decorationBox = { innerTextField ->
+                        // ★ Wrap in a Box that fills the capsule height and centers
+                        //    content vertically — fixes cursor "|" being positioned
+                        //    left + slightly up instead of centered in the capsule.
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Type to search...",
+                                    color = Color(0xFF1C1C1E).copy(alpha = 0.5f),
+                                    fontSize = 14.sp,
+                                    fontFamily = CalSansFamily,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
                 )
             }
 
-            // ── Search capsule ── full width, at line 2's Y + 6dp gap.
-            //    Fades in as searchProgress → 1.
-            if (searchProgress > 0.01f) {
-                Box(
+            // ── Search history pills ── below the search capsule.
+            //    Each pill: white/grey gradient, text + black circle with white cross.
+            //    Tap pill → re-run that search. Tap cross → remove from history.
+            if (searchProgress > 0.5f && searchHistory.isNotEmpty()) {
+                val capsuleH = with(arcDensity) { 34.dp.toPx() }
+                val historyY = line2Ypx + capsuleH + with(arcDensity) { 8.dp.toPx() }
+                Row(
                     modifier = Modifier
-                        .offset { IntOffset(0, line2Ypx.roundToInt()) }
+                        .offset { IntOffset(0, historyY.roundToInt()) }
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .graphicsLayer { alpha = searchProgress }
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.95f),
-                                    Color(0xFFB0B0B0).copy(alpha = 0.85f)
-                                )
-                            )
-                        )
-                        .padding(horizontal = 12.dp)
+                        .graphicsLayer { alpha = searchProgress },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { next ->
-                            searchQuery = next
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight()  // ★ fill capsule height so cursor centers vertically
-                            .focusRequester(searchFocusRequester),
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color(0xFF1C1C1E),
-                            fontSize = 14.sp,
-                            fontFamily = CalSansFamily,
-                        ),
-                        decorationBox = { innerTextField ->
-                            // ★ Wrap in a Box that fills the capsule height and centers
-                            //    content vertically — fixes cursor "|" being positioned
-                            //    left + slightly up instead of centered in the capsule.
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Type to search...",
-                                        color = Color(0xFF1C1C1E).copy(alpha = 0.5f),
-                                        fontSize = 14.sp,
-                                        fontFamily = CalSansFamily,
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-                    )
-                }
-
-                // ── Search history pills ── below the search capsule.
-                //    Each pill: white/grey gradient, text + black circle with white cross.
-                //    Tap pill → re-run that search. Tap cross → remove from history.
-                if (searchProgress > 0.5f && searchHistory.isNotEmpty()) {
-                    val capsuleH = with(arcDensity) { 34.dp.toPx() }
-                    val historyY = line2Ypx + capsuleH + with(arcDensity) { 8.dp.toPx() }
-                    Row(
-                        modifier = Modifier
-                            .offset { IntOffset(0, historyY.roundToInt()) }
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = searchProgress },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        searchHistory.forEach { entry ->
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.95f),
-                                                Color(0xFFB0B0B0).copy(alpha = 0.85f)
-                                            )
+                    searchHistory.forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.95f),
+                                            Color(0xFFB0B0B0).copy(alpha = 0.85f)
                                         )
                                     )
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { searchState.query = entry }
+                                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = entry,
+                                color = Color(0xFF1C1C1E),
+                                fontSize = 12.sp,
+                                fontFamily = CalSansFamily,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            // Black circle with white cross
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF1C1C1E))
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null
-                                    ) { searchQuery = entry }
-                                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    ) { searchState.history.remove(entry) },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = entry,
-                                    color = Color(0xFF1C1C1E),
-                                    fontSize = 12.sp,
-                                    fontFamily = CalSansFamily,
-                                    maxLines = 1,
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_cross),
+                                    contentDescription = "Remove",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                // Black circle with white cross
-                                Box(
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFF1C1C1E))
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) { searchHistory.remove(entry) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_cross),
-                                        contentDescription = "Remove",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
                             }
                         }
                     }

@@ -39,6 +39,7 @@ import com.rajatxo.coral.ui.screens.CoralEffectScreen
 import com.rajatxo.coral.ui.screens.CoralSearchScreen
 import com.rajatxo.coral.ui.screens.CreatePlaylistDialog
 import com.rajatxo.coral.ui.screens.LibraryWheelContent
+import com.rajatxo.coral.ui.screens.LuteaSearchState
 import com.rajatxo.coral.ui.screens.PermissionScreen
 import com.rajatxo.coral.ui.screens.PlaylistDetailHost
 import com.rajatxo.coral.ui.screens.QuickPicksScreen
@@ -123,6 +124,7 @@ private fun CoralXRoot() {
     }
 
     var activeTab by remember { mutableStateOf(LuteaTab.Library) }
+    val librarySearchState = remember { LuteaSearchState() }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     val allPlaylists by PlaylistStore.playlists.collectAsState()
@@ -167,6 +169,7 @@ private fun CoralXRoot() {
         CoralXScaffold(
             title = title,
             activeTab = activeTab,
+            librarySearchState = librarySearchState,
             onTabSelected = { activeTab = it },
             onSettingsClick = { showSettings = true },
             onCreatePlaylist = { showCreatePlaylist = true },
@@ -200,6 +203,7 @@ private fun CoralXRoot() {
                 LuteaTab.Search -> CoralSearchScreen()
                 LuteaTab.Effect -> CoralEffectScreen()
                 LuteaTab.Library -> LibraryWheelContent(
+                    searchState = librarySearchState,
                     onOpenPlaylist = { selectedPlaylist = it }
                 )
             }

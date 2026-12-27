@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +81,7 @@ private val MiniRimLight = Brush.verticalGradient(
 /**
  * ★ MiniPlayer — Lutea-style white frosted-glass capsule.
  *
- * Layout: [rounded-square cover art] [title + artist] [play/pause] [next]
+ * Layout: [circular cover art] [title + artist] [play/pause] [next]
  *
  * Gestures:
  *   - Tap → opens FullPlayer (onExpand callback)
@@ -222,6 +221,8 @@ fun MiniPlayer(
                                     scope.launch {
                                         offsetY.animateTo(-maxSwipeUpPx * 2f, tween(200))
                                         onExpand()
+                                        // Reset so the capsule is visible again when the player closes.
+                                        offsetY.snapTo(0f)
                                     }
                                 } else {
                                     scope.launch {
@@ -262,14 +263,14 @@ fun MiniPlayer(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // --- Rounded-square cover art ---
+                // --- Circular cover art ---
                 val artUri = song?.albumArtUri
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CircleShape)
                         .background(Color(0xFF2A2A2A))
-                        .border(0.8.dp, MiniInk.copy(alpha = 0.10f), RoundedCornerShape(8.dp)),
+                        .border(0.8.dp, MiniInk.copy(alpha = 0.10f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (artUri != null) {

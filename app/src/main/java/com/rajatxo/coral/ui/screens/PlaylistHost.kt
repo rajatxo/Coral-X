@@ -63,6 +63,7 @@ import kotlinx.coroutines.withContext
 /** The Library tab — Lutea's playlist wheel. */
 @Composable
 fun LibraryWheelContent(
+    searchState: LuteaSearchState,
     onOpenPlaylist: (Playlist) -> Unit,
 ) {
     Box(
@@ -71,6 +72,7 @@ fun LibraryWheelContent(
             .background(Color.Black),
     ) {
         LuteaArc(
+            searchState = searchState,
             modifier = Modifier.fillMaxSize(),
             onOpenPlaylist = onOpenPlaylist,
             titleFontSize = 37,

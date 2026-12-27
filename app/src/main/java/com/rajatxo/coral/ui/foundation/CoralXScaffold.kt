@@ -62,6 +62,8 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.vibrancy
 import com.rajatxo.coral.ui.icons.CoralXIcons
+import com.rajatxo.coral.ui.screens.LuteaArcHeader
+import com.rajatxo.coral.ui.screens.LuteaSearchState
 import com.rajatxo.coral.ui.theme.CalSansFamily
 import com.rajatxo.coral.ui.util.LuteaTab
 
@@ -77,6 +79,7 @@ private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
 fun CoralXScaffold(
     title: String,
     activeTab: LuteaTab,
+    librarySearchState: LuteaSearchState,
     onTabSelected: (LuteaTab) -> Unit,
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -199,6 +202,15 @@ fun CoralXScaffold(
                             )
                     )
                 }
+            }
+
+            // Library playlist title + search capsule — above the top frost
+            // so the header text stays sharp instead of being blurred.
+            if (activeTab == LuteaTab.Library) {
+                LuteaArcHeader(
+                    searchState = librarySearchState,
+                    titleFontSize = 37,
+                )
             }
 
             // Header row: profile + title + settings.
