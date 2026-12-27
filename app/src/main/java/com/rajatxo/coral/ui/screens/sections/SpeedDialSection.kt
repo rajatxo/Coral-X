@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
+import coil3.size.Size
 import com.rajatxo.coral.domain.model.Song
 import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.theme.CalSansFamily
@@ -89,7 +90,7 @@ fun SpeedDialSection(
     val playbackHistory by com.rajatxo.coral.data.prefs.PlaybackHistory.history.collectAsState()
 
     // ★ Use the launchSeed passed from QuickPicksScreen (re-rolls on refresh)
-    val speedDialSongs = remember(songs.size, pinnedIds, launchSeed, speedDialMode, playbackHistory) {
+    val speedDialSongs = remember(songs, pinnedIds, launchSeed, speedDialMode, playbackHistory) {
         if (songs.isEmpty()) emptyList()
         else {
             // 1. Pinned songs (in pin order), filtered to ones that still exist
@@ -305,6 +306,7 @@ private fun SpeedDialTile(
             val blurredRequest = remember(song.albumArtUri) {
                 ImageRequest.Builder(context)
                     .data(song.albumArtUri)
+                    .size(Size(48, 48))
                     .transformations(BlurTransformation(20.dp))
                     .build()
             }
@@ -332,6 +334,12 @@ private fun SpeedDialTile(
 
         // Layer 2 (top): SHARP album art — top 85%, DstIn blend at bottom
         if (song.albumArtUri != null) {
+            val sharpRequest = remember(song.albumArtUri) {
+                ImageRequest.Builder(context)
+                    .data(song.albumArtUri)
+                    .size(Size(280, 280))
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,9 +364,7 @@ private fun SpeedDialTile(
                     }
             ) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(song.albumArtUri)
-                        .build(),
+                    model = sharpRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

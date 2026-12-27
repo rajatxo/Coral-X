@@ -55,6 +55,10 @@ object SongCache {
     // inference issues that caused the original build to fail.
     private val songListSerializer = ListSerializer(SongJson.serializer())
 
+    // In-memory mirror so returning to Home never re-reads or re-parses the file.
+    @Volatile
+    private var memoryCache: List<Song>? = null
+
     /**
      * Synchronously load the cached song list from disk.
      * Call this on the MAIN thread before the first compose render.
@@ -70,11 +74,15 @@ object SongCache {
      *   and the background scan updates it if needed).
      */
     fun load(context: Context, maxAgeMillis: Long = 0L): List<Song> {
+        if (maxAgeMillis <= 0L) memoryCache?.let { return it }
         return try {
             val file = File(context.filesDir, CACHE_FILE)
 
             // No cache yet (first launch) → return empty
-            if (!file.exists()) return emptyList()
+            if (!file.exists()) {
+                if (maxAgeMillis <= 0L) memoryCache = emptyList()
+                return emptyList()
+            }
 
             // Check max age (if requested)
             if (maxAgeMillis > 0L) {
@@ -85,7 +93,9 @@ object SongCache {
             // Read + parse using the explicit serializer
             val text = file.readText()
             val cached = json.decodeFromString(songListSerializer, text)
-            cached.map { it.toDomain() }
+            val songs = cached.map { it.toDomain() }
+            if (maxAgeMillis <= 0L) memoryCache = songs
+            songs
         } catch (_: Exception) {
             // Corrupt cache, IO error, parse error, etc.
             // Return empty → app falls back to fresh scan.
@@ -101,6 +111,7 @@ object SongCache {
      * crash mid-write never leaves a corrupt cache file.
      */
     fun save(context: Context, songs: List<Song>) {
+        memoryCache = songs
         try {
             val file = File(context.filesDir, CACHE_FILE)
             val tempFile = File(context.filesDir, "$CACHE_FILE.tmp")
@@ -122,6 +133,7 @@ object SongCache {
      * "refresh library" or "clear cache" button.
      */
     fun clear(context: Context) {
+        memoryCache = null
         try {
             File(context.filesDir, CACHE_FILE).delete()
             File(context.filesDir, "$CACHE_FILE.tmp").delete()

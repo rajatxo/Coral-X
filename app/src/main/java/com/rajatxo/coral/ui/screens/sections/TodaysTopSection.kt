@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.size.Size
 import com.rajatxo.coral.data.prefs.PlaybackHistory
 import com.rajatxo.coral.domain.model.Song
 import com.rajatxo.coral.ui.icons.CoralXIcons
@@ -77,7 +78,7 @@ fun TodaysTopSection(
 
     // ★ Extract dominant color from each song's album art
     val context = LocalContext.current
-    var slotColors by remember { mutableStateOf<List<Color>>(List(6) { Color(0xFF333333) }) }
+    var slotColors by remember { mutableStateOf(placeholderColors) }
 
     LaunchedEffect(topSongs) {
         val colors = withContext(Dispatchers.IO) {
@@ -194,11 +195,16 @@ private fun AlbumArtCircle(
         contentAlignment = Alignment.Center
     ) {
         if (artUri != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            val request = remember(artUri) {
+                ImageRequest.Builder(context)
                     .data(artUri)
-                    .build(),
+                    .size(Size(120, 120))
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
@@ -212,37 +218,64 @@ private fun AlbumArtCircle(
     }
 }
 
+private val dominantColorCache = java.util.concurrent.ConcurrentHashMap<String, Color>()
+
 /**
  * Extract dominant color from album art — takes center pixel, boosts saturation.
- * Same approach as old Coral.
+ * Decodes a small downsampled bitmap and caches the result per art URI.
  */
 private fun extractDominantColor(context: android.content.Context, uri: Uri): Color {
-    return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return getVibrantFallbackColor(0)
-        val bitmap = BitmapFactory.decodeStream(inputStream) ?: return getVibrantFallbackColor(0)
-        inputStream.close()
+    val key = uri.toString()
+    dominantColorCache[key]?.let { return it }
+    val color = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            getVibrantFallbackColor(0)
+        } else {
+            var sampleSize = 1
+            while (bounds.outWidth / (sampleSize * 2) >= 64 && bounds.outHeight / (sampleSize * 2) >= 64) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            }
+            if (bitmap == null) {
+                getVibrantFallbackColor(0)
+            } else {
+                try {
+                    val pixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+                    val r = android.graphics.Color.red(pixel) / 255f
+                    val g = android.graphics.Color.green(pixel) / 255f
+                    val b = android.graphics.Color.blue(pixel) / 255f
 
-        val w = bitmap.width
-        val h = bitmap.height
-        val pixel = bitmap.getPixel(w / 2, h / 2)
-        val r = android.graphics.Color.red(pixel) / 255f
-        val g = android.graphics.Color.green(pixel) / 255f
-        val b = android.graphics.Color.blue(pixel) / 255f
-
-        val hsv = FloatArray(3)
-        android.graphics.Color.RGBToHSV(
-            (r * 255).toInt(), (g * 255).toInt(), (b * 255).toInt(), hsv
-        )
-        hsv[1] = (hsv[1] * 1.3f).coerceAtMost(1f)
-        val boosted = android.graphics.Color.HSVToColor(hsv)
-        Color(
-            red = android.graphics.Color.red(boosted) / 255f,
-            green = android.graphics.Color.green(boosted) / 255f,
-            blue = android.graphics.Color.blue(boosted) / 255f
-        )
+                    val hsv = FloatArray(3)
+                    android.graphics.Color.RGBToHSV(
+                        (r * 255).toInt(), (g * 255).toInt(), (b * 255).toInt(), hsv
+                    )
+                    hsv[1] = (hsv[1] * 1.3f).coerceAtMost(1f)
+                    val boosted = android.graphics.Color.HSVToColor(hsv)
+                    Color(
+                        red = android.graphics.Color.red(boosted) / 255f,
+                        green = android.graphics.Color.green(boosted) / 255f,
+                        blue = android.graphics.Color.blue(boosted) / 255f
+                    )
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
     } catch (_: Exception) {
         getVibrantFallbackColor(0)
     }
+    dominantColorCache[key] = color
+    return color
 }
 
 private fun getVibrantFallbackColor(index: Int): Color {

@@ -65,6 +65,14 @@ import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.theme.CalSansFamily
 import com.rajatxo.coral.ui.util.LuteaTab
 
+private const val TOP_MASK_SOLID = 0.45f
+private const val TOP_MASK_STEPS = 24
+
+private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
 @Composable
 fun CoralXScaffold(
     title: String,
@@ -98,6 +106,14 @@ fun CoralXScaffold(
     val graphicsLayer = rememberGraphicsLayer()
     val glassBackdrop = rememberLayerBackdrop(graphicsLayer = graphicsLayer) {
         drawContent()
+    }
+
+    // Smoothstep mask for the soft-edged top frost (Koma Detox style).
+    val topMask = remember {
+        Array(TOP_MASK_STEPS + 1) { i ->
+            val t = i / TOP_MASK_STEPS.toFloat()
+            t to Color.Black.copy(alpha = 1f - smoothstep(TOP_MASK_SOLID, 1f, t))
+        }
     }
 
     // Local search state shared with the playlist wheel (LuteaArc).
@@ -161,18 +177,10 @@ fun CoralXScaffold(
                         } else {
                             drawContent()
                         }
-                        // ★ Exact same DstIn gradient as old Coral:
-                        //   0.0 → Black (fully opaque)
-                        //   0.6 → Black (fully opaque until 60%)
-                        //   1.0 → Transparent (smoothly fades the bottom 40%)
+                        // ★ Soft-edged frost: solid behind the header, then a
+                        //   smoothstep feather out to the bottom edge.
                         drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Black,
-                                    0.6f to Color.Black,
-                                    1.0f to Color.Transparent
-                                )
-                            ),
+                            brush = Brush.verticalGradient(*topMask),
                             blendMode = BlendMode.DstIn
                         )
                     }

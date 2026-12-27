@@ -21,9 +21,9 @@ object CynthiaMiniPlayerCustomization {
     private const val KEY_OFFSET_X = "cynthia_mini_player_offset_x_c2"
     private const val KEY_OFFSET_Y = "cynthia_mini_player_offset_y_c2"
 
-    // ★ Default = Astra's miniplayer size (240×64dp, 32dp corner, PILL shape)
+    // ★ Default = Lutea's miniplayer size (259×56dp, 50dp corner, PILL shape)
     const val DEFAULT_WIDTH_DP = 259f
-    const val DEFAULT_HEIGHT_DP = 64f
+    const val DEFAULT_HEIGHT_DP = 56f
     const val DEFAULT_CORNER_DP = 50f
     val DEFAULT_SHAPE = com.rajatxo.coral.ui.cynthia.CynthiaCustomShape.PILL
 

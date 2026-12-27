@@ -5,8 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -20,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -30,6 +27,9 @@ import kotlin.math.tan
 
 /** Shimmer speed multiplier (the component's `raysSpeed`). */
 private const val LIGHT_RAYS_SPEED = 0.45f
+
+/** Fixed time used for the still frame (past the 1.8s intro reveal). */
+private const val LIGHT_RAYS_STATIC_TIME = 4f
 
 // The values below are the component's original look and stay the defaults, so
 // a caller that passes nothing gets exactly the old rays. The Effect page asks
@@ -71,8 +71,6 @@ fun LightRaysBackground(
     fogMix: Float = RAYS_FOG_DEFAULT,
     /** Adds the component's dimming curtain. Turn off when drawing rays over content. */
     shade: Boolean = true,
-    /** Preferred redraw rate. Motion is time-based, so 60 is smoother, not faster. */
-    frameRate: Int = 30,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -86,7 +84,6 @@ fun LightRaysBackground(
                 edge = edge,
                 spread = spread,
                 fogMix = fogMix,
-                frameRate = frameRate,
             )
         } else {
             LightRaysCanvasBackground(
@@ -96,7 +93,6 @@ fun LightRaysBackground(
                 sourceY = sourceY,
                 reach = reach,
                 brightness = brightness,
-                frameRate = frameRate,
             )
         }
         // Black fade: knocks the whole backdrop back a stop so the rays read as
@@ -135,18 +131,7 @@ private fun LightRaysShaderBackground(
     edge: Float,
     spread: Float,
     fogMix: Float,
-    frameRate: Int,
 ) {
-    val time = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(frameRate) {
-        val start = System.nanoTime()
-        val delayMs = (1000 / frameRate.coerceAtLeast(1)).toLong()
-        while (true) {
-            time.floatValue = (System.nanoTime() - start) / 1_000_000_000f
-            delay(delayMs)
-        }
-    }
-
     val paint = remember { android.graphics.Paint().apply { isAntiAlias = false } }
     val shader = remember {
         android.graphics.RuntimeShader(LIGHT_RAYS_AGSL).also { paint.shader = it }
@@ -154,7 +139,7 @@ private fun LightRaysShaderBackground(
 
     Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val t = time.floatValue
+        val t = LIGHT_RAYS_STATIC_TIME
 
         // Intro reveal: 0 → 1 over 1.8 s, exactly like the component.
         val opening = (t / 1.8f).coerceIn(0f, 1f)
@@ -293,18 +278,7 @@ private fun LightRaysCanvasBackground(
     sourceY: Float,
     reach: Float,
     brightness: Float,
-    frameRate: Int,
 ) {
-    val time = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(frameRate) {
-        val start = System.nanoTime()
-        val delayMs = (1000 / frameRate.coerceAtLeast(1)).toLong()
-        while (true) {
-            time.floatValue = (System.nanoTime() - start) / 1_000_000_000f
-            delay(delayMs)
-        }
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -318,7 +292,7 @@ private fun LightRaysCanvasBackground(
                     onDrawBehind {
                         drawRays(
                             rays = rays,
-                            t = time.floatValue * LIGHT_RAYS_SPEED,
+                            t = LIGHT_RAYS_STATIC_TIME * LIGHT_RAYS_SPEED,
                             color = color,
                             intensity = intensity * brightness,
                             sourceY = sourceY,

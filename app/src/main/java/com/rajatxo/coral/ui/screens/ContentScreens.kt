@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import coil3.request.transformations
+import coil3.size.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -161,28 +162,19 @@ fun QuickPicksScreen(
     val recentEnabled by SectionToggleManager.recentEnabled.collectAsState()
     val morePicksEnabled by SectionToggleManager.morePicksEnabled.collectAsState()
 
-    // ★ Real songs from MediaStore (with cache for instant render)
-    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // ★ Real songs from MediaStore — synchronous cache load gives a filled
+    //   first frame (same design as SongCache's docs), then a background scan
+    //   updates only when the library actually changed.
+    var songs by remember { mutableStateOf(SongCache.load(context)) }
 
     // ★ Refresh key — bumped on pull-to-refresh. Re-rolls the random seed
     //   so Speed Dial + More Picks get new song selections.
     var refreshKey by remember { mutableIntStateOf(0) }
     val launchSeed = remember(refreshKey) { kotlin.random.Random.nextInt() }
 
-    // ★ Palette-based background gradient (same as old Coral)
-    // Extracts dominant color from the first song's album art → vibrant
-    // gradient at top (behind blur header) fading to near-black at bottom.
-    // This gives the blur header something colorful to sample → visible blur.
-    var palette by remember { mutableStateOf(com.rajatxo.coral.util.CoralPalette.Default) }
-
     LaunchedEffect(Unit) {
-        // Load cache first (instant, ~5-20ms)
-        val cached = withContext(Dispatchers.IO) { SongCache.load(context) }
-        songs = cached
-
-        // Then scan MediaStore in background
         val scanned = withContext(Dispatchers.IO) { MusicScanner.scanMusic(context) }
-        if (scanned.isNotEmpty()) {
+        if (scanned.isNotEmpty() && scanned != songs) {
             songs = scanned
             withContext(Dispatchers.IO) { SongCache.save(context, scanned) }
         }
@@ -192,21 +184,25 @@ fun QuickPicksScreen(
     // When a song plays, the background gradient changes to match its colors.
     // If no song is playing, fall back to the first song in the library.
     val currentSong by com.rajatxo.coral.playback.PlaybackConnection.currentSong.collectAsState()
-    LaunchedEffect(currentSong, songs) {
-        // Prefer the current playing song; fall back to first song with art
-        val songForPalette = currentSong ?: songs.firstOrNull { it.albumArtUri != null }
-        val artUri = songForPalette?.albumArtUri
-        if (artUri != null) {
-            // Check cache first (instant — no extraction needed)
-            com.rajatxo.coral.util.PaletteCache.get(artUri)?.let { palette = it }
-            // Extract in background
-            val extracted = withContext(Dispatchers.IO) {
-                com.rajatxo.coral.util.extractPalette(context, artUri)
-            }
-            if (extracted != null) {
-                palette = extracted
-                com.rajatxo.coral.util.PaletteCache.put(artUri, extracted)
-            }
+    val paletteArtUri = (currentSong ?: songs.firstOrNull { it.albumArtUri != null })?.albumArtUri
+    var palette by remember {
+        mutableStateOf(
+            com.rajatxo.coral.util.PaletteCache.get(paletteArtUri)
+                ?: com.rajatxo.coral.util.CoralPalette.Default
+        )
+    }
+    LaunchedEffect(paletteArtUri) {
+        if (paletteArtUri == null) return@LaunchedEffect
+        // Cache hit is instant — don't re-decode album art.
+        val cached = com.rajatxo.coral.util.PaletteCache.get(paletteArtUri)
+        if (cached != null) {
+            palette = cached
+            return@LaunchedEffect
+        }
+        val extracted = com.rajatxo.coral.util.extractPalette(context, paletteArtUri)
+        if (extracted != null) {
+            com.rajatxo.coral.util.PaletteCache.put(paletteArtUri, extracted)
+            palette = extracted
         }
     }
 
@@ -235,21 +231,21 @@ fun QuickPicksScreen(
         targetValue = palette.primary.copy(alpha = 0.08f),
         animationSpec = tween(800), label = "bgMid"
     )
-    val animatedBottom by animateColorAsState(
-        targetValue = Color(0xFF05050A),
-        animationSpec = tween(800), label = "bgBottom"
-    )
 
-    val recentSongs: List<PlaceholderSong> = if (songs.isNotEmpty()) {
-        songs.sortedByDescending { it.dateAdded }.take(100).map { it.toPlaceholder() }
-    } else {
-        placeholderSongs.take(10)
+    val recentSongs: List<PlaceholderSong> = remember(songs) {
+        if (songs.isNotEmpty()) {
+            songs.sortedByDescending { it.dateAdded }.take(100).map { it.toPlaceholder() }
+        } else {
+            placeholderSongs.take(10)
+        }
     }
-    val moreSongs: List<PlaceholderSong> = if (songs.isNotEmpty()) {
-        // ★ Shuffled with launchSeed so refresh re-rolls the selection
-        songs.shuffled(kotlin.random.Random(launchSeed + 2)).take(100).map { it.toPlaceholder() }
-    } else {
-        placeholderSongs.takeLast(10)
+    val moreSongs: List<PlaceholderSong> = remember(songs, launchSeed) {
+        if (songs.isNotEmpty()) {
+            // ★ Shuffled with launchSeed so refresh re-rolls the selection
+            songs.shuffled(kotlin.random.Random(launchSeed + 2)).take(100).map { it.toPlaceholder() }
+        } else {
+            placeholderSongs.takeLast(10)
+        }
     }
 
     val density = LocalDensity.current
@@ -278,7 +274,7 @@ fun QuickPicksScreen(
                         0.20f to fade3,
                         0.30f to animatedTop,
                         0.55f to animatedMid,
-                        1.0f  to animatedBottom
+                        1.0f  to Color(0xFF05050A)
                     )
                 )
             )
@@ -291,7 +287,7 @@ fun QuickPicksScreen(
                 refreshKey++
                 scope.launch {
                     val scanned = withContext(Dispatchers.IO) { MusicScanner.scanMusic(context) }
-                    if (scanned.isNotEmpty()) {
+                    if (scanned.isNotEmpty() && scanned != songs) {
                         songs = scanned
                         withContext(Dispatchers.IO) { SongCache.save(context, scanned) }
                     }
@@ -445,6 +441,7 @@ private fun SquareCard(
             val blurredRequest = remember(albumArtUri) {
                 coil3.request.ImageRequest.Builder(context)
                     .data(albumArtUri)
+                    .size(Size(64, 64))
                     .transformations(com.rajatxo.coral.util.BlurTransformation(36.dp))
                     .build()
             }
@@ -472,6 +469,12 @@ private fun SquareCard(
 
         // Layer 2 (top): SHARP album art — top 75%, DstIn blend at bottom
         if (albumArtUri != null) {
+            val sharpRequest = remember(albumArtUri) {
+                coil3.request.ImageRequest.Builder(context)
+                    .data(albumArtUri)
+                    .size(Size(420, 420))
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -496,9 +499,7 @@ private fun SquareCard(
                     }
             ) {
                 coil3.compose.AsyncImage(
-                    model = coil3.request.ImageRequest.Builder(context)
-                        .data(albumArtUri)
-                        .build(),
+                    model = sharpRequest,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -564,6 +565,7 @@ private fun LandscapeCard(
             val blurredRequest = remember(albumArtUri) {
                 coil3.request.ImageRequest.Builder(context)
                     .data(albumArtUri)
+                    .size(Size(64, 64))
                     .transformations(com.rajatxo.coral.util.BlurTransformation(36.dp))
                     .build()
             }
@@ -591,6 +593,12 @@ private fun LandscapeCard(
 
         // Layer 2 (top): SHARP album art — top 75%, DstIn blend at bottom
         if (albumArtUri != null) {
+            val sharpRequest = remember(albumArtUri) {
+                coil3.request.ImageRequest.Builder(context)
+                    .data(albumArtUri)
+                    .size(Size(420, 420))
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -615,9 +623,7 @@ private fun LandscapeCard(
                     }
             ) {
                 coil3.compose.AsyncImage(
-                    model = coil3.request.ImageRequest.Builder(context)
-                        .data(albumArtUri)
-                        .build(),
+                    model = sharpRequest,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

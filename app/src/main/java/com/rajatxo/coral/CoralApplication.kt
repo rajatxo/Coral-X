@@ -37,5 +37,10 @@ class CoralApplication : Application() {
         com.rajatxo.coral.data.store.FavouriteStore.init(this)
         com.rajatxo.coral.data.store.PlaybackStatsStore.init(this)
         com.rajatxo.coral.data.prefs.UserNameManager.init(this)
+
+        // Warm the song cache off the main thread so the first Home open has no disk parse.
+        Thread {
+            com.rajatxo.coral.data.scanner.SongCache.load(applicationContext)
+        }.start()
     }
 }

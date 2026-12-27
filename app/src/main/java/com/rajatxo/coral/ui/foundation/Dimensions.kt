@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 
 object Dimensions {
     val TopBarHeight: Dp = 56.dp
-    val TopBlurHeight: Dp = 120.dp
+    val TopBlurHeight: Dp = 132.dp
     val TopBarIconSize: Dp = 24.dp
     val TopBarIconTouchSize: Dp = 40.dp
     val TitleFontSize: Int = 24

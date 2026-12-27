@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,36 +33,56 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.vibrancy
+import com.rajatxo.coral.R
 import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.foundation.LocalGlassBackdrop
-import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.theme.CalSansFamily
-import com.rajatxo.coral.ui.util.consistentNavBarPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private val MiniInk = Color(0xFF1C1C1E)
+
+private val MiniFallbackSurface = Brush.verticalGradient(
+    colors = listOf(Color.White, Color(0xFFD8D8DC))
+)
+
+private val MiniSurfaceSheen = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.30f),
+    0.55f to Color.Transparent,
+    1f to Color.Transparent,
+)
+
+private val MiniRimLight = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.95f),
+    0.5f to Color.White.copy(alpha = 0.18f),
+    1f to Color.White.copy(alpha = 0.55f),
+)
+
 /**
- * ★ MiniPlayer — ported from old Coral's HomeScreen.MiniPlayer.
+ * ★ MiniPlayer — Lutea-style white frosted-glass capsule.
  *
- * A glass pill at the bottom of the screen showing the current song.
- * Layout: [circular album art + progress ring] [title + artist] [heart]
+ * Layout: [rounded-square cover art] [title + artist] [play/pause] [next]
  *
  * Gestures:
  *   - Tap → opens FullPlayer (onExpand callback)
@@ -84,8 +103,6 @@ fun MiniPlayer(
     val playback = PlaybackConnection
     val song by playback.currentSong.collectAsState()
     val isPlaying by playback.isPlaying.collectAsState()
-    val positionMs by playback.positionMs.collectAsState()
-    val durationMs by playback.durationMs.collectAsState()
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -110,6 +127,28 @@ fun MiniPlayer(
 
     // ★ Read the glass backdrop from the scaffold (for real frosted-glass blur)
     val backdrop = LocalGlassBackdrop.current
+    val context = LocalContext.current
+
+    val glassSurface = if (backdrop != null) {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { pillShape },
+            effects = { blur(16.dp.toPx()) },
+            onDrawSurface = {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.80f),
+                            Color.White.copy(alpha = 0.64f),
+                        )
+                    )
+                )
+                drawRect(brush = MiniSurfaceSheen)
+            },
+        )
+    } else {
+        Modifier.background(brush = MiniFallbackSurface, shape = pillShape)
+    }
 
     // ★ Wrap the mini player in CountdownLongPress for the 3-2-1 timer.
     // Bubble appears ABOVE the mini player (TopStart) since it's on the left side.
@@ -202,149 +241,61 @@ fun MiniPlayer(
                 )
             }
     ) {
-        // Frosted-glass pill background — uses kyant drawBackdrop when available
-        // (same AGSL real-time blur as the nav bar + search FAB).
-        // Falls back to flat dark background when no backdrop (shouldn't happen).
-        val bodyModifier = if (backdrop != null) {
-            Modifier
+        Box(
+            modifier = Modifier
                 .width(miniPlayerCustom.widthDp.dp)
                 .height(miniPlayerCustom.heightDp.dp)
+                .shadow(elevation = 6.dp, shape = pillShape, clip = true)
                 .clip(pillShape)
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { pillShape },
-                    effects = {
-                        vibrancy()
-                        colorControls(
-                            brightness = 0.05f,
-                            contrast = 1f,
-                            saturation = 1.3f
-                        )
-                        blur(18f.dp.toPx())  // AGSL real-time backdrop blur
-                    },
-                    onDrawSurface = {
-                        drawRect(Color.Black.copy(alpha = 0.35f))
-                    }
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.2f), pillShape)
+                .then(glassSurface)
+                .border(width = 0.8.dp, brush = MiniRimLight, shape = pillShape)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onExpand,
                     onLongClick = onLongPress
                 )
-        } else {
-            Modifier
-                .width(miniPlayerCustom.widthDp.dp)
-                .height(miniPlayerCustom.heightDp.dp)
-                .clip(pillShape)
-                .background(Color.Black.copy(alpha = 0.6f))
-                .border(1.dp, Color.White.copy(alpha = 0.2f), pillShape)
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onExpand,
-                    onLongClick = onLongPress
-                )
-        }
-        Box(modifier = bodyModifier) {
+        ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // --- Circular album art + progress ring (LEFT) ---
-                val progress = if (durationMs > 0) {
-                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-
+                // --- Rounded-square cover art ---
+                val artUri = song?.albumArtUri
                 Box(
                     modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(56.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { playback.playPause() }
-                        ),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF2A2A2A))
+                        .border(0.8.dp, MiniInk.copy(alpha = 0.10f), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Progress ring
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeWidth = 2.dp.toPx()
-                        val diameter = size.minDimension - strokeWidth
-                        val topLeft = androidx.compose.ui.geometry.Offset(
-                            (size.width - diameter) / 2f,
-                            (size.height - diameter) / 2f
-                        )
-                        val arcSize = androidx.compose.ui.geometry.Size(diameter, diameter)
-
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.15f),
-                            startAngle = -90f, sweepAngle = 360f, useCenter = false,
-                            topLeft = topLeft, size = arcSize,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                            )
-                        )
-                        drawArc(
-                            color = Color.White,
-                            startAngle = -90f, sweepAngle = 360f * progress, useCenter = false,
-                            topLeft = topLeft, size = arcSize,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = strokeWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                            )
-                        )
-                    }
-
-                    // Album art
-                    Box(
-                        modifier = Modifier.size(46.dp).clip(CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val artUri = song?.albumArtUri
-                        if (artUri != null) {
-                            AsyncImage(
-                                model = artUri,
-                                contentDescription = "Album art",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxSize().background(Color(0xFF1A1A1A)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = CoralXIcons.Music,
-                                    contentDescription = null,
-                                    tint = Color(0xFFB0B0B0),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                    if (artUri != null) {
+                        val request = remember(artUri) {
+                            ImageRequest.Builder(context)
+                                .data(artUri)
+                                .size(Size(160, 160))
+                                .build()
                         }
-                        // Play/pause overlay
-                        Box(
-                            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) CoralXIcons.Pause else CoralXIcons.Play,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        AsyncImage(
+                            model = request,
+                            contentDescription = "Album art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 }
 
+                Spacer(Modifier.width(8.dp))
+
                 // --- Title + artist ---
-                Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = song?.title ?: "",
-                        color = Color.White,
-                        fontSize = 15.sp,
+                        color = MiniInk,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = CalSansFamily,
                         maxLines = 1,
@@ -352,7 +303,7 @@ fun MiniPlayer(
                     )
                     Text(
                         text = song?.artist ?: "",
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MiniInk.copy(alpha = 0.68f),
                         fontSize = 12.sp,
                         fontFamily = CalSansFamily,
                         maxLines = 1,
@@ -360,29 +311,49 @@ fun MiniPlayer(
                     )
                 }
 
-                // --- Next button (RIGHT) ---
-                Box(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { playback.next() }
-                        ),
-                contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = CoralXIcons.SkipNext,
-                        contentDescription = "Next",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+
+                MiniButton(
+                    iconRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    onClick = { playback.playPause() }
+                )
+                Spacer(Modifier.width(8.dp))
+                MiniButton(
+                    iconRes = R.drawable.ic_next,
+                    contentDescription = "Next",
+                    onClick = { playback.next() }
+                )
             }
         }
     }
+    }
+}
+
+@Composable
+private fun MiniButton(
+    iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(MiniInk.copy(alpha = 0.06f))
+            .border(0.6.dp, MiniInk.copy(alpha = 0.10f), CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = MiniInk,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
