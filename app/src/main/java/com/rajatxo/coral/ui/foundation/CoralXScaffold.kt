@@ -73,7 +73,6 @@ fun CoralXScaffold(
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onCreatePlaylist: () -> Unit = {},
-    onPlaylistStyleClick: () -> Unit = {},
     onNavBarLongPress: () -> Unit = {},
     miniPlayer: @Composable (() -> Unit) = {},
     onBackdropReady: (com.kyant.backdrop.backdrops.LayerBackdrop) -> Unit = {},
@@ -341,10 +340,6 @@ fun CoralXScaffold(
                         LibraryMenuRow("New playlist") {
                             showLibraryMenu = false
                             onCreatePlaylist()
-                        }
-                        LibraryMenuRow("Playlist style") {
-                            showLibraryMenu = false
-                            onPlaylistStyleClick()
                         }
                         LibraryMenuRow("Settings") {
                             showLibraryMenu = false

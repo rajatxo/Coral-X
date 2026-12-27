@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.rajatxo.coral.data.model.Playlist
-import com.rajatxo.coral.data.prefs.PlaylistStyleManager
 import com.rajatxo.coral.data.scanner.MusicScanner
 import com.rajatxo.coral.data.store.PlaylistStore
 import com.rajatxo.coral.data.store.SongEditStore
@@ -66,7 +65,6 @@ import kotlinx.coroutines.withContext
 fun LibraryWheelContent(
     onOpenPlaylist: (Playlist) -> Unit,
 ) {
-    val playlistStyle by PlaylistStyleManager.state
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -76,7 +74,6 @@ fun LibraryWheelContent(
             modifier = Modifier.fillMaxSize(),
             onOpenPlaylist = onOpenPlaylist,
             titleFontSize = 37,
-            playlistStyle = playlistStyle,
         )
     }
 }

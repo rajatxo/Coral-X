@@ -36,7 +36,6 @@ class CoralApplication : Application() {
         com.rajatxo.coral.data.store.SongEditStore.init(this)
         com.rajatxo.coral.data.store.FavouriteStore.init(this)
         com.rajatxo.coral.data.store.PlaybackStatsStore.init(this)
-        com.rajatxo.coral.data.prefs.PlaylistStyleManager.init(this)
         com.rajatxo.coral.data.prefs.UserNameManager.init(this)
     }
 }

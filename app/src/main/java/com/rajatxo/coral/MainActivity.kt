@@ -39,7 +39,6 @@ import com.rajatxo.coral.ui.screens.CoralEffectScreen
 import com.rajatxo.coral.ui.screens.CoralSearchScreen
 import com.rajatxo.coral.ui.screens.CreatePlaylistDialog
 import com.rajatxo.coral.ui.screens.LibraryWheelContent
-import com.rajatxo.coral.ui.screens.PlaylistStylePickerDialog
 import com.rajatxo.coral.ui.screens.PermissionScreen
 import com.rajatxo.coral.ui.screens.PlaylistDetailHost
 import com.rajatxo.coral.ui.screens.QuickPicksScreen
@@ -126,7 +125,6 @@ private fun CoralXRoot() {
     var activeTab by remember { mutableStateOf(LuteaTab.Library) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
-    var showStylePicker by remember { mutableStateOf(false) }
     val allPlaylists by PlaylistStore.playlists.collectAsState()
     LaunchedEffect(allPlaylists) {
         selectedPlaylist?.let { sel ->
@@ -172,7 +170,6 @@ private fun CoralXRoot() {
             onTabSelected = { activeTab = it },
             onSettingsClick = { showSettings = true },
             onCreatePlaylist = { showCreatePlaylist = true },
-            onPlaylistStyleClick = { showStylePicker = true },
             onNavBarLongPress = {
                 customizationMode = com.rajatxo.coral.ui.cynthia.CustomizationMode.NAV_BAR
                 showCustomization = true
@@ -247,8 +244,5 @@ private fun CoralXRoot() {
 
     if (showCreatePlaylist) {
         CreatePlaylistDialog(onDismiss = { showCreatePlaylist = false })
-    }
-    if (showStylePicker) {
-        PlaylistStylePickerDialog(onDismiss = { showStylePicker = false })
     }
 }

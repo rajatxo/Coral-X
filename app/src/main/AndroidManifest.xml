@@ -17,6 +17,8 @@
 
     <!-- ─── Notifications ────────────────────────────────────────── -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Nav bar + wheel haptics (Vibrator API) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- MediaSession foreground service (required for background playback) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
