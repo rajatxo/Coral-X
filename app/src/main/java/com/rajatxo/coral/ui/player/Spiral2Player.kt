@@ -1,40 +1,52 @@
 package com.rajatxo.coral.ui.player
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.database.ContentObserver
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,80 +59,65 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
-import com.rajatxo.coral.lyrics.LyricLine
-import com.rajatxo.coral.lyrics.Lyrics
-import com.rajatxo.coral.lyrics.LyricsQuery
-import com.rajatxo.coral.lyrics.LyricsRepository
-import com.rajatxo.coral.lyrics.SyncType
+import coil3.request.ImageRequest
+import coil3.size.Size
+import com.rajatxo.coral.R
+import com.rajatxo.coral.data.store.FavouriteStore
+import com.rajatxo.coral.data.store.PlaylistStore
+import com.rajatxo.coral.playback.LoopMode
 import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.icons.CoralXIcons
+import com.rajatxo.coral.ui.screens.LyricsScreen
+import com.rajatxo.coral.ui.screens.QueueScreen
 import com.rajatxo.coral.ui.theme.CalSansFamily
 import com.rajatxo.coral.util.CoralPalette
 import com.rajatxo.coral.util.PaletteCache
-import com.rajatxo.coral.util.adaptiveContrastColor
 import com.rajatxo.coral.util.extractPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
- * ★ Spiral2Player — ported from old Coral's Spiral2Player, stripped down to
- *   LAYOUT ONLY (no lyrics, no queue, no sleep-timer, no delete-song).
+ * ★ Spiral2Player — Luma-style immersive Now Playing.
  *
- * Layout (BitChord-style Column flow, top → bottom):
- *   1. Opaque black base (fades together with whole player during drag-down).
- *   2. 96dp blurred album art fills entire screen as background.
- *   3. Column flow:
- *        a. COVER + HEADER (Box, weight 1f) — cover is FULL-BLEED edge-to-edge
- *           (top of screen, under status bar). Header Row floats OVER the
- *           cover via statusBarsPadding + align(TopCenter). NO solid black
- *           strip at the top. Cover's bottom edge dissolves into the blurred
- *           bg via a DstIn mask (no harsh line).
- *           On a tall phone: cover is large.
- *           On a small floating window: cover shrinks so the title + seek bar
- *           + transport fit below WITHOUT overlapping (fixes ViVi/Coral bug).
- *        b. Song title + 3-dot menu icon (LEFT-aligned, flows below cover)
- *        c. Artist name
- *        d. Seek bar (drag-to-scrub, thickens 4dp → 10dp on hold)
- *        e. Time labels: current / remaining
- *        f. Triple-circle transport pod: Prev · Play/Pause · Next
+ * Visual language adapted from GimGyumin/Luma-Music's iOS Now Playing screen
+ * (ported to native Compose, no code shared):
+ *   1. Full-bleed square sleeve at the top, fading into a blurred artwork
+ *      backdrop and a dark control shade.
+ *   2. Grip handle at top centre; drag down anywhere or press back to dismiss.
+ *   3. Track info row at 54.65% height: title + artist, favourite star and menu.
+ *   4. Progress scrubber + elapsed / −remaining labels at 63.2%.
+ *   5. Large plain-white transport (prev · play/pause · next) at 74.65%.
+ *   6. System media volume slider at 85.2%.
+ *   7. Bottom toolbar (lyrics · loop · queue) at 91%.
  *
- * Universal fitting (BitChord approach):
- *   - Column flow with weight(1f) on the cover (NO absolute offset positioning)
- *   - statusBarsPadding for the header overlay (floats over the cover)
- *   - navigationBarsPadding for bottom (real system inset, NOT forced ≥48dp
- *     which would be huge on a floating window)
- *   - graphicsLayer translation/alpha for drag-down-to-dismiss
+ * All vertical positions derive from viewport fractions and collapse toward
+ * the bottom on short windows (same min() chain as Luma's player metrics), so
+ * the rows never collide in a floating window.
  *
- * Reads everything from PlaybackConnection — no params needed except onDismiss.
- *
- * @param onDismiss Called when the user taps back, swipes down past 15% of
- *                  screen height, or presses the chevron-down.
+ * Lutea lyrics page (word-by-word, no extra controls), queue page and the
+ * system back handling are preserved.
  */
 @Composable
 fun Spiral2Player(
@@ -133,6 +130,11 @@ fun Spiral2Player(
     val isPlaying by playback.isPlaying.collectAsState()
     val positionMs by playback.positionMs.collectAsState()
     val durationMs by playback.durationMs.collectAsState()
+    val loopMode by playback.loopMode.collectAsState()
+    val favourites by FavouriteStore.favourites.collectAsState()
+    val playlists by PlaylistStore.playlists.collectAsState()
+    val currentSong = song
+    val isFavourite = currentSong != null && currentSong.id in favourites
 
     // ─── Poll playback position every 200ms while playing ───────────
     LaunchedEffect(isPlaying) {
@@ -142,20 +144,10 @@ fun Spiral2Player(
         }
     }
 
-    // ─── Text shadows (small for title, smaller for artist) ────────
-    val textShadow = Shadow(
-        color = Color.Black.copy(alpha = 0.6f),
-        offset = Offset(1f, 1f),
-        blurRadius = 3f
-    )
-    val artistShadow = Shadow(
-        color = Color.Black.copy(alpha = 0.35f),
-        offset = Offset(0.5f, 0.5f),
-        blurRadius = 2f
-    )
+    PlayerLightSystemBars()
 
-    // ─── Palette (instant from cache, async extract if missing) ────
-    val artUri = song?.albumArtUri
+    // ─── Palette fallback behind the blurred sleeve (instant from cache) ───
+    val artUri = currentSong?.albumArtUri
     var palette by remember(artUri) {
         mutableStateOf(PaletteCache.get(artUri) ?: CoralPalette.Default)
     }
@@ -167,716 +159,732 @@ fun Spiral2Player(
             }
         }
     }
-    // Smooth crossfade when palette changes (no grey flash on song switch)
-    val animatedAccentColor by animateColorAsState(palette.accent, tween(600), label = "accent")
-    // Adaptive accent — brightens if accent is too close to the bg color
-    val adaptiveAccent = adaptiveContrastColor(animatedAccentColor, palette.tertiary)
 
     // ─── Drag-down-to-dismiss (15% threshold, bg fades with drag) ──
     val dismissDragY = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
-    val screenHeightPx = view.rootView.height.toFloat()
-    val dismissThreshold = screenHeightPx * 0.15f
-    val bgAlpha = (1f - (dismissDragY.value / dismissThreshold)).coerceIn(0f, 1f)
 
-    // ─── Seek bar state ───────────────────────────────────────────
-    var isDragging by remember { mutableStateOf(false) }
-    val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) 10.dp else 4.dp,
-        animationSpec = tween(200),
-        label = "trackHeight"
-    )
-    var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val progress = if (durationMs > 0)
-        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-    else 0f
-    val displayProgress = dragFraction ?: progress
-
-    // ─── Double-tap heart pop (visual feedback only, no favorites store yet) ──
-    var showHeartPop by remember { mutableStateOf(false) }
-    val heartScale = remember { Animatable(0f) }
-    LaunchedEffect(showHeartPop) {
-        if (showHeartPop) {
-            heartScale.snapTo(0f)
-            heartScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                )
-            )
-            delay(400)
-            heartScale.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(300)
-            )
-            showHeartPop = false
-        }
-    }
-
-    // ─── Lyrics state (Lutea providers: LRCLIB, Better Lyrics, LyricsPlus, SimpMusic) ───
-    val lyricsRepository = remember { LyricsRepository(context) }
-    var lyrics by remember { mutableStateOf<Lyrics?>(null) }
-    var isLyricsLoading by remember { mutableStateOf(false) }
+    // ─── Lyrics / queue overlay state ───────────────────────────────
     var showLyrics by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
 
-    // System back closes lyrics first, then the player — never the app.
+    // System back closes lyrics/queue first, then the player — never the app.
     BackHandler {
-        if (showLyrics) showLyrics = false else onDismiss()
-    }
-
-    LaunchedEffect(song?.id, song?.title, song?.artist) {
-        val current = song
-        if (current == null) {
-            lyrics = null
-            isLyricsLoading = false
-            return@LaunchedEffect
-        }
-        lyrics = null
-        isLyricsLoading = true
-        lyricsRepository.load(
-            LyricsQuery(
-                title = current.title,
-                artist = current.artist,
-                album = current.album,
-                durationMs = current.duration,
-            )
-        ).collect { result ->
-            if (result != null) lyrics = result
-            isLyricsLoading = false
+        when {
+            showLyrics -> showLyrics = false
+            showQueue -> showQueue = false
+            else -> onDismiss()
         }
     }
 
-    val syncedLyrics = lyrics?.sync != SyncType.NONE
-    val activeLineIndex = if (lyrics != null && syncedLyrics) {
-        activeLyricsLineIndex(lyrics!!.lines, positionMs)
-    } else -1
-
-    // ★ Current lyric line plain text (used to compute the strip display)
-    val lyricLineText = when {
-        isLyricsLoading && lyrics == null -> "Loading..."
-        lyrics == null -> "No Lyrics Available"
-        !syncedLyrics || lyrics!!.isInstrumental || lyrics!!.lines.isEmpty() -> "♪"
-        activeLineIndex >= 0 -> lyrics!!.lines[activeLineIndex].text.ifBlank { "♪" }
-        else -> lyrics!!.lines.first().text.ifBlank { "♪" }
+    // ─── System media volume ────────────────────────────────────────
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val maxVolume = remember(audioManager) {
+        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+    var volumeFraction by remember {
+        mutableFloatStateOf(
+            (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume)
+                .coerceIn(0f, 1f)
+        )
+    }
+    DisposableEffect(audioManager, context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                volumeFraction = (
+                    audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                ).coerceIn(0f, 1f)
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.System.CONTENT_URI,
+            true,
+            observer,
+        )
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
     }
 
-    // ★ Build word-by-word annotated string for the lyrics strip
-    //   - active/past tokens = WHITE BOLD, future tokens = WHITE 35%
-    //   - Recomputes on every positionMs update so the highlight tracks the
-    //     playhead in real time (per-word granularity).
-    val lyricStripText: androidx.compose.ui.text.AnnotatedString = if (
-        lyrics != null && syncedLyrics && activeLineIndex >= 0
-    ) {
-        val activeLine = lyrics!!.lines[activeLineIndex]
-        if (activeLine.tokens.isNotEmpty()) {
-            buildAnnotatedString {
-                activeLine.tokens.forEach { token ->
-                    if (positionMs >= token.startMs) {
-                        withStyle(SpanStyle(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )) { append(token.text) }
-                    } else {
-                        withStyle(SpanStyle(
-                            color = Color.White.copy(alpha = 0.35f)
-                        )) { append(token.text) }
-                    }
-                }
-            }
-        } else {
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = Color.White)) {
-                    append(lyricLineText)
-                }
-            }
-        }
-    } else {
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = Color.White)) {
-                append(lyricLineText)
-            }
-        }
-    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val screenHeightPx = with(density) { maxHeight.toPx() }
+        val dismissThreshold = screenHeightPx * 0.15f
 
-    // ═════════════════════════════════════════════════════════════════
-    // ROOT — Box (holds blurred bg + Column flow) + drag-dismiss
-    //
-    // ★ BITCHORD APPROACH (fixes floating-window overlap):
-    //   The whole player is a Column flowing top→bottom:
-    //     1. Blurred bg fills entire Box (absolute, behind everything)
-    //     2. Column {
-    //          Top header (fixed ~56dp)
-    //          Cover Box (weight 1f — takes ALL remaining space)
-    //          Title + artist (fixed, flows below cover)
-    //          Seek bar + time labels (fixed)
-    //          Transport row (fixed)
-    //          Bottom padding (navigationBarsPadding)
-    //        }
-    //   The cover SHRINKS on small screens (floating window) so the title
-    //   and seek bar NEVER overlap. On a full-screen phone, the cover is
-    //   large (like the old 65% fraction). No absolute offset positioning.
-    // ═════════════════════════════════════════════════════════════════
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            // Whole player translates + fades during drag-down.
-            .graphicsLayer {
-                translationY = dismissDragY.value
-                alpha = bgAlpha
-            }
-            // Black base drawn via drawBehind INSIDE the graphicsLayer alpha
-            // scope — fades TOGETHER with the player during drag-down.
-            .drawBehind { drawRect(Color.Black) }
-            // Drag-down-to-dismiss gesture (anywhere on the player)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        if (dismissDragY.value > dismissThreshold) {
-                            // Past threshold — animate down off-screen, then dismiss
-                            coroutineScope.launch {
-                                dismissDragY.animateTo(
-                                    targetValue = screenHeightPx,
-                                    animationSpec = tween(200)
-                                )
-                                onDismiss()
-                            }
-                        } else {
-                            // Below threshold — snap back to 0
-                            coroutineScope.launch {
-                                dismissDragY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(150)
-                                )
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        coroutineScope.launch {
-                            dismissDragY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(150)
-                            )
-                        }
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        // Only drag DOWN (positive) dismisses; up = no-op
-                        coroutineScope.launch {
-                            dismissDragY.snapTo(
-                                (dismissDragY.value + dragAmount).coerceAtLeast(0f)
-                            )
-                        }
-                    }
-                )
-            }
-    ) {
-        // ═════════════════════════════════════════════════════════════════
-        // (1) BLURRED BACKGROUND — 96dp blur fills entire screen (absolute)
-        // ═════════════════════════════════════════════════════════════════
-        if (artUri != null) {
-            AsyncImage(
-                model = artUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(96.dp)  // RenderEffect — API 31+. Below: shows sharp (graceful fallback).
-            )
-        }
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-        // ═════════════════════════════════════════════════════════════════
-        // (2) HEART POP OVERLAY (double-tap to favorite — visual only)
-        // ═════════════════════════════════════════════════════════════════
-        if (showHeartPop) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    imageVector = CoralXIcons.HeartFilled,
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(adaptiveAccent),
-                    modifier = Modifier
-                        .size(80.dp)
-                        .graphicsLayer {
-                            scaleX = heartScale.value
-                            scaleY = heartScale.value
-                            alpha = heartScale.value
-                        }
-                )
-            }
-        }
+        // Luma's portrait metric chain: bottom-anchored rows lift each row above
+        // it, and every row is capped by its nominal viewport fraction.
+        val footerCenter = minOf(maxHeight * 0.9105f, maxHeight - bottomInset - 32.dp)
+        val volumeCenter = minOf(maxHeight * 0.852f, footerCenter - 46.dp)
+        val transportCenter = minOf(maxHeight * 0.7465f, volumeCenter - 70.dp)
+        val scrubberTop = minOf(maxHeight * 0.632f, transportCenter - 92.dp)
+        val infoTop = minOf(maxHeight * 0.5465f, scrubberTop - 56.dp).coerceAtLeast(0.dp)
+        val coverSide = minOf(maxWidth, infoTop)
 
-        // ═════════════════════════════════════════════════════════════════
-        // (3) COLUMN FLOW — top → bottom (BitChord approach)
-        //
-        // ★ Cover is FULL-BLEED (edge-to-edge, top of screen) — NOT below the
-        //   header. The header floats OVER the cover via statusBarsPadding,
-        //   matching old Coral's Spiral layout. This avoids the solid black
-        //   strip at the top that the previous Column-flow had.
-        // ═════════════════════════════════════════════════════════════════
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
+                // Whole player translates + fades during drag-down.
+                .graphicsLayer {
+                    translationY = dismissDragY.value
+                    alpha = (1f - (dismissDragY.value / dismissThreshold)).coerceIn(0f, 1f)
+                }
+                .drawWithContent {
+                    drawRect(Color.Black)
+                    drawContent()
+                }
+                .pointerInput(showLyrics, showQueue, screenHeightPx) {
+                    if (!showLyrics && !showQueue) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (dismissDragY.value > dismissThreshold) {
+                                    coroutineScope.launch {
+                                        dismissDragY.animateTo(
+                                            targetValue = screenHeightPx,
+                                            animationSpec = tween(200)
+                                        )
+                                        onDismiss()
+                                    }
+                                } else {
+                                    coroutineScope.launch {
+                                        dismissDragY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = tween(150)
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                coroutineScope.launch {
+                                    dismissDragY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(150)
+                                    )
+                                }
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                coroutineScope.launch {
+                                    dismissDragY.snapTo(
+                                        (dismissDragY.value + dragAmount).coerceAtLeast(0f)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
         ) {
-            // ── (a) COVER + HEADER (overlaid) — weight(1f), full-bleed ──
-            //   Box holds: [cover fills entire Box] + [header Row overlaid on top]
-            //   Cover extends edge-to-edge (under status bar); header floats over it.
+            // ─── (1) Blurred artwork backdrop + palette + control shade ──
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(palette.secondary, palette.tertiary, Color.Black)
+                        )
+                    )
+            )
             if (artUri != null) {
+                val blurRequest = remember(artUri) {
+                    ImageRequest.Builder(context)
+                        .data(artUri)
+                        .size(Size(540, 540))
+                        .build()
+                }
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.08f
+                            scaleY = 1.08f
+                        }
+                        .blur(96.dp)
                 ) {
-                    // Cover — fills the entire Box, edge-to-edge (full-bleed)
+                    AsyncImage(
+                        model = blurRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            // Darker lower field so white controls stay readable on bright art.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.08f),
+                            0.45f to Color.Black.copy(alpha = 0.20f),
+                            0.55f to Color.Black.copy(alpha = 0.48f),
+                            0.62f to Color.Black.copy(alpha = 0.55f),
+                            1f to Color.Black.copy(alpha = 0.78f),
+                        )
+                    )
+            )
+
+            if (!showLyrics && !showQueue) {
+                // ─── (2) Sharp full-bleed square sleeve with bottom fade ──
+                if (artUri != null && coverSide > 0.dp) {
+                    val coverRequest = remember(artUri) {
+                        ImageRequest.Builder(context)
+                            .data(artUri)
+                            .size(Size(1080, 1080))
+                            .build()
+                    }
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .align(Alignment.TopCenter)
+                            .size(coverSide)
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
-                                // Bottom fade: opaque → transparent over 140dp.
-                                // NO black gradient — just a DstIn mask so the sharp
-                                // cover dissolves into the blurred bg behind it.
-                                val fadeHeightPx = 140.dp.toPx()
-                                val startY = (size.height - fadeHeightPx).coerceAtLeast(0f)
+                                // Same fade stops as Luma's sleeve mask.
                                 drawRect(
                                     brush = Brush.verticalGradient(
-                                        colors = listOf(Color.Black, Color.Transparent),
-                                        startY = startY,
-                                        endY = size.height
+                                        0f to Color.Black,
+                                        0.72f to Color.Black,
+                                        0.82f to Color.Black.copy(alpha = 0.85f),
+                                        0.96f to Color.Black.copy(alpha = 0.15f),
+                                        1f to Color.Transparent,
                                     ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
-                            .pointerInput(artUri) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        // Double-tap = visual heart pop (favorites store TBD)
-                                        showHeartPop = true
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    }
+                                    blendMode = BlendMode.DstIn,
                                 )
                             }
                     ) {
                         AsyncImage(
-                            model = artUri,
-                            contentDescription = null,
+                            model = coverRequest,
+                            contentDescription = "Album art",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-
-                    // Header Row — floats OVER the cover, status-bar aware
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Back button — translucent dark capsule
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false)
-                                ) { onDismiss() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = CoralXIcons.ChevronDown,
-                                contentDescription = "Back",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        // NOW PLAYING label — centered, letter-spaced uppercase
-                        Text(
-                            text = "NOW PLAYING",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 11.sp,
-                            fontFamily = CalSansFamily,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 2.sp,
-                            style = TextStyle(shadow = textShadow)
-                        )
-                        // More button (3-dot) — placeholder, no popup yet
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false)
-                                ) { /* TBD: more menu capsule */ },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = CoralXIcons.Ellipsis,
-                                contentDescription = "More",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
                 }
-            } else {
-                // No album art — header alone + spacer keeps the layout flow correct
+
+                // ─── (3) Title / artist + favourite star + more menu ──
                 Row(
                     modifier = Modifier
+                        .align(Alignment.TopStart)
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .offset(y = infoTop)
+                        .padding(start = 32.dp, end = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) { onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CoralXIcons.ChevronDown,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentSong?.title ?: "Not playing",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontFamily = CalSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(initialDelayMillis = 1_200, velocity = 40.dp)
+                        )
+                        Text(
+                            text = currentSong?.artist.orEmpty(),
+                            color = Color.White.copy(alpha = 0.70f),
+                            fontSize = 18.sp,
+                            fontFamily = CalSansFamily,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = "NOW PLAYING",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 11.sp,
-                        fontFamily = CalSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 2.sp,
-                        style = TextStyle(shadow = textShadow)
-                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) { /* TBD: more menu capsule */ },
-                        contentAlignment = Alignment.Center
+                                indication = null,
+                                onClick = {
+                                    currentSong?.let { FavouriteStore.toggle(it.id) }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isFavourite) CoralXIcons.StarFilled else CoralXIcons.Star,
+                            contentDescription = if (isFavourite) {
+                                "Remove from favourites"
+                            } else {
+                                "Add to favourites"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    var trackMenuOpen by remember { mutableStateOf(false) }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { if (currentSong != null) trackMenuOpen = true }
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = CoralXIcons.Ellipsis,
-                            contentDescription = "More",
+                            contentDescription = "More options",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp),
                         )
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            // ── (c) SONG TITLE + 3-DOT MENU — flows below cover ──
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
-                    .padding(top = 8.dp, bottom = 12.dp)
-            ) {
-                // Title row — title takes available space, menu icon hugs the end
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = song?.title ?: "No song",
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontFamily = CalSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Start,
-                        style = TextStyle(shadow = textShadow),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    // 3-dot menu icon — placeholder for now (no popup yet)
-                    Icon(
-                        imageVector = CoralXIcons.Ellipsis,
-                        contentDescription = "Menu",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) { /* TBD: open menu capsule with shuffle / loop */ }
-                    )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                // Artist name (60% white, smaller shadow)
-                Text(
-                    text = song?.artist ?: "",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 15.sp,
-                    fontFamily = CalSansFamily,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start,
-                    style = TextStyle(shadow = artistShadow),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // ── (d) BOTTOM PANEL — lyrics strip + seek bar + transport pod ──
-            // Flows naturally below the title block. No absolute BottomCenter
-            // alignment — uses Column flow with Spacers.
-            var seekbarWidthPx by remember { mutableFloatStateOf(1f) }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                // ── Lyrics strip (1-line synced, word-by-word highlight, marquee) ──
-                // ★ Crossfade ONLY on lyricLineText (changes once per line, ~every 3-5s).
-                //   The word-by-word AnnotatedString is rebuilt inside the crossfade
-                //   on every positionMs tick (200ms) for live word highlighting —
-                //   but this does NOT re-trigger the crossfade animation.
-                //   Previous bug: crossfade targeted the full AnnotatedString, which
-                //   re-triggered the 400ms fade every 200ms → stuttery/flickering.
-                androidx.compose.animation.Crossfade(
-                    targetState = lyricLineText,
-                    animationSpec = tween(400),
-                    label = "lyricsLineFade"
-                ) { _lineText ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { showLyrics = true },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Marquee holds Text + Chevron together so the chevron
-                        // scrolls with the text and always sits at its end.
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .basicMarquee(
-                                    initialDelayMillis = 1_200,
-                                    velocity = 40.dp
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
+                        DropdownMenu(
+                            expanded = trackMenuOpen,
+                            onDismissRequest = { trackMenuOpen = false },
+                            modifier = Modifier.background(Color(0xFF1F1F1F)),
                         ) {
-                            Text(
-                                text = lyricStripText,
-                                fontSize = 18.sp,
-                                fontFamily = CalSansFamily,
-                                maxLines = 1,
-                                style = TextStyle(shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.7f),
-                                    offset = Offset(1f, 1f),
-                                    blurRadius = 4f
-                                ))
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isFavourite) "Remove from favourites" else "Add to favourites",
+                                        color = Color.White,
+                                    )
+                                },
+                                onClick = {
+                                    currentSong?.let { FavouriteStore.toggle(it.id) }
+                                    trackMenuOpen = false
+                                },
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = CoralXIcons.ChevronRight,
-                                contentDescription = "Open lyrics",
-                                tint = Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            playlists.forEach { playlist ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "Add to ${playlist.name}",
+                                            color = Color.White,
+                                        )
+                                    },
+                                    onClick = {
+                                        currentSong?.let {
+                                            PlaylistStore.addSongToPlaylist(playlist.id, it.id)
+                                        }
+                                        trackMenuOpen = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                // ─── (4) Scrubber + elapsed / −remaining ──
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .offset(y = scrubberTop.coerceAtLeast(0.dp))
+                        .padding(horizontal = 32.dp),
+                ) {
+                    val progress = if (durationMs > 0L) {
+                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    } else 0f
+                    var isDragging by remember { mutableStateOf(false) }
+                    var dragFraction by remember { mutableFloatStateOf(0f) }
+                    var seekBarWidthPx by remember { mutableFloatStateOf(1f) }
+                    val displayProgress = if (isDragging) dragFraction else progress
+                    val trackHeight by animateDpAsState(
+                        targetValue = if (isDragging) 12.dp else 7.dp,
+                        animationSpec = tween(180),
+                        label = "seekTrackHeight",
+                    )
 
-                // ── Seek bar (drag-to-scrub, thickens on hold, no thumb) ──
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .onSizeChanged {
+                                seekBarWidthPx = it.width.toFloat().coerceAtLeast(1f)
+                            }
+                            .pointerInput(durationMs) {
+                                if (durationMs <= 0L) return@pointerInput
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        isDragging = true
+                                        dragFraction = (offset.x / seekBarWidthPx).coerceIn(0f, 1f)
+                                    },
+                                    onDragEnd = {
+                                        if (isDragging) {
+                                            playback.seekTo((dragFraction * durationMs).toLong())
+                                            isDragging = false
+                                        }
+                                    },
+                                    onDragCancel = { isDragging = false },
+                                    onDrag = { change, _ ->
+                                        dragFraction = (change.position.x / seekBarWidthPx).coerceIn(0f, 1f)
+                                    }
+                                )
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(trackHeight)
+                                .clip(RoundedCornerShape(trackHeight / 2))
+                                .align(Alignment.CenterStart)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(displayProgress)
+                                .height(trackHeight)
+                                .clip(RoundedCornerShape(trackHeight / 2))
+                                .align(Alignment.CenterStart)
+                                .background(Color.White)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val elapsedMs = if (isDragging) {
+                        (dragFraction * durationMs).toLong()
+                    } else {
+                        positionMs
+                    }
+                    val remainingMs = (durationMs - elapsedMs).coerceAtLeast(0L)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = formatTime(elapsedMs),
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 13.sp,
+                            fontFamily = CalSansFamily,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "−" + formatTime(remainingMs),
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 13.sp,
+                            fontFamily = CalSansFamily,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+
+                // ─── (5) Transport: prev · play/pause · next ──
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(0.73f)
+                        .offset(y = (transportCenter - 44.dp).coerceAtLeast(0.dp))
+                        .height(88.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TransportButton(
+                        size = 64.dp,
+                        icon = CoralXIcons.SkipPrev,
+                        iconSize = 28.dp,
+                        contentDescription = "Previous",
+                        onClick = {
+                            playback.prev()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        },
+                    )
+                    TransportButton(
+                        size = 88.dp,
+                        icon = if (isPlaying) CoralXIcons.PauseLucide else CoralXIcons.PlayLucide,
+                        iconSize = 46.dp,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        onClick = {
+                            playback.playPause()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        },
+                    )
+                    TransportButton(
+                        size = 64.dp,
+                        icon = CoralXIcons.SkipNext,
+                        iconSize = 28.dp,
+                        contentDescription = "Next",
+                        onClick = {
+                            playback.next()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        },
+                    )
+                }
+
+                // ─── (6) System media volume ──
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .offset(y = (volumeCenter - 18.dp).coerceAtLeast(0.dp))
+                        .padding(horizontal = 32.dp)
+                        .height(36.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = CoralXIcons.VolumeLow,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    var isVolumeDragging by remember { mutableStateOf(false) }
+                    var volumeWidthPx by remember { mutableFloatStateOf(1f) }
+                    val volumeTrackHeight by animateDpAsState(
+                        targetValue = if (isVolumeDragging) 14.dp else 7.dp,
+                        animationSpec = tween(180),
+                        label = "volumeTrackHeight",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .onSizeChanged {
+                                volumeWidthPx = it.width.toFloat().coerceAtLeast(1f)
+                            }
+                            .pointerInput(maxVolume) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        isVolumeDragging = true
+                                        val fraction = (offset.x / volumeWidthPx).coerceIn(0f, 1f)
+                                        volumeFraction = fraction
+                                        audioManager.setStreamVolume(
+                                            AudioManager.STREAM_MUSIC,
+                                            (fraction * maxVolume).roundToInt().coerceIn(0, maxVolume),
+                                            0,
+                                        )
+                                    },
+                                    onDragEnd = { isVolumeDragging = false },
+                                    onDragCancel = { isVolumeDragging = false },
+                                    onDrag = { change, _ ->
+                                        val fraction = (change.position.x / volumeWidthPx).coerceIn(0f, 1f)
+                                        volumeFraction = fraction
+                                        audioManager.setStreamVolume(
+                                            AudioManager.STREAM_MUSIC,
+                                            (fraction * maxVolume).roundToInt().coerceIn(0, maxVolume),
+                                            0,
+                                        )
+                                    }
+                                )
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(volumeTrackHeight)
+                                .clip(RoundedCornerShape(volumeTrackHeight / 2))
+                                .align(Alignment.CenterStart)
+                                .background(Color.White.copy(alpha = 0.15f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(volumeFraction.coerceIn(0f, 1f))
+                                .height(volumeTrackHeight)
+                                .clip(RoundedCornerShape(volumeTrackHeight / 2))
+                                .align(Alignment.CenterStart)
+                                .background(Color.White.copy(alpha = 0.65f))
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = CoralXIcons.VolumeHigh,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
+                // ─── (7) Bottom toolbar: lyrics · loop · queue ──
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .offset(y = (footerCenter - 27.dp).coerceAtLeast(0.dp))
+                        .padding(horizontal = 30.dp)
+                        .height(54.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FooterButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { showLyrics = true },
+                    ) {
+                        Icon(
+                            imageVector = CoralXIcons.MessageSquareQuote,
+                            contentDescription = "Lyrics",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    FooterButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { playback.cycleLoopMode() },
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (loopMode == LoopMode.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat
+                            ),
+                            contentDescription = when (loopMode) {
+                                LoopMode.OFF -> "Loop off"
+                                LoopMode.ALL -> "Loop queue"
+                                LoopMode.ONE -> "Loop this song"
+                            },
+                            tint = Color.White.copy(alpha = if (loopMode == LoopMode.OFF) 0.45f else 0.88f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    FooterButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = { showQueue = true },
+                    ) {
+                        Icon(
+                            imageVector = CoralXIcons.Queue,
+                            contentDescription = "Queue",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                // ─── Grip handle (tap to close, same affordance as Luma) ──
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)  // touch target — track is thinner inside
-                        .onSizeChanged { seekbarWidthPx = it.width.toFloat() }
-                        .pointerInput(durationMs) {
-                            detectDragGestures(
-                                onDragStart = { isDragging = true },
-                                onDragEnd = {
-                                    isDragging = false
-                                    dragFraction?.let { frac ->
-                                        if (durationMs > 0) playback.seekTo((frac * durationMs).toLong())
-                                    }
-                                    dragFraction = null
-                                },
-                                onDragCancel = { isDragging = false; dragFraction = null },
-                                onDrag = { change, _ ->
-                                    if (durationMs > 0 && seekbarWidthPx > 0) {
-                                        val frac = (change.position.x / seekbarWidthPx).coerceIn(0f, 1f)
-                                        dragFraction = frac
-                                    }
-                                }
-                            )
-                        }
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 4.dp)
+                        .width(160.dp)
+                        .height(44.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss,
+                        ),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    // Track (dim white)
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(trackHeight)
-                            .clip(RoundedCornerShape(trackHeight / 2))
-                            .align(Alignment.CenterStart)
-                            .background(Color.White.copy(alpha = 0.2f))
+                            .width(60.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.65f))
                     )
-                    // Progress (bright white)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(displayProgress)
-                            .height(trackHeight)
-                            .clip(RoundedCornerShape(trackHeight / 2))
-                            .align(Alignment.CenterStart)
-                            .background(Color.White)
-                    )
-                }
-
-                // ── Time labels (current left, remaining right) ──
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = formatTime((displayProgress * durationMs).toLong()),
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 11.sp,
-                        fontFamily = CalSansFamily
-                    )
-                    Text(
-                        text = "-" + formatTime(((1f - displayProgress) * durationMs).toLong()),
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 11.sp,
-                        fontFamily = CalSansFamily
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // ── Triple-circle transport pod (Prev · Play/Pause · Next) ──
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Previous — translucent dark circle (glass-like)
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) {
-                                playback.prev()
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CoralXIcons.Rewind,
-                            contentDescription = "Previous",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    // Play/Pause — solid white, slightly larger, center
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) {
-                                playback.playPause()
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) CoralXIcons.PauseLucide else CoralXIcons.PlayLucide,
-                            contentDescription = "Play/Pause",
-                            tint = Color.Black,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    // Next — translucent dark circle (glass-like)
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false)
-                            ) {
-                                playback.next()
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CoralXIcons.FastForward,
-                            contentDescription = "Next",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
                 }
             }
-        }
 
-        // ─── Lyrics page overlay (Lutea word-by-word animation, no controls) ──
-        if (showLyrics) {
-            com.rajatxo.coral.ui.screens.LyricsScreen(
-                onClose = { showLyrics = false },
-            )
+            // ─── Pages: lyrics (Lutea word-by-word) and queue ──
+            if (showLyrics) {
+                LyricsScreen(onClose = { showLyrics = false })
+            }
+            if (showQueue) {
+                QueueScreen(onClose = { showQueue = false })
+            }
         }
     }
 }
 
-/** Index of the active non-background lyric line, or -1 before the first line. */
-private fun activeLyricsLineIndex(
-    lines: List<LyricLine>,
-    positionMs: Long
-): Int {
-    var result = -1
-    for (i in lines.indices) {
-        if (lines[i].startMs > positionMs) break
-        if (!lines[i].isBackground) result = i
+@Composable
+private fun TransportButton(
+    size: Dp,
+    icon: ImageVector,
+    iconSize: Dp,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val glyphScale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 260),
+        label = "transportScale",
+    )
+    val discScale by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0.7f,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 260),
+        label = "transportDisc",
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .graphicsLayer {
+                scaleX = glyphScale
+                scaleY = glyphScale
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = discScale
+                    scaleY = discScale
+                }
+                .background(
+                    color = Color.White.copy(alpha = if (pressed) 0.14f else 0f),
+                    shape = CircleShape,
+                )
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
     }
-    return result
+}
+
+@Composable
+private fun FooterButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** Light status/nav bar icons while this always-dark player is up. */
+@Composable
+private fun PlayerLightSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        if (window == null) return@DisposableEffect onDispose { }
+        val controller = WindowCompat.getInsetsController(window, view)
+        val previousStatus = controller.isAppearanceLightStatusBars
+        val previousNav = controller.isAppearanceLightNavigationBars
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        onDispose {
+            controller.isAppearanceLightStatusBars = previousStatus
+            controller.isAppearanceLightNavigationBars = previousNav
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var ctx: Context = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }
 
 /** m:ss formatter — used for both elapsed and remaining times. */
 private fun formatTime(ms: Long): String {
-    val s = ms / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+    val totalSeconds = (ms.coerceAtLeast(0L)) / 1000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

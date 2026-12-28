@@ -486,6 +486,36 @@ object CoralXIcons {
         close()
     }
 
+    /** Outline star — Luma-style player favourite toggle (not favourited). */
+    val Star: ImageVector = stroke("Star") {
+        moveTo(12f, 3.6f)
+        lineTo(14.53f, 9.32f)
+        lineTo(20.75f, 9.96f)
+        lineTo(16.09f, 14.13f)
+        lineTo(17.41f, 20.24f)
+        lineTo(12f, 17.1f)
+        lineTo(6.59f, 20.24f)
+        lineTo(7.91f, 14.13f)
+        lineTo(3.25f, 9.96f)
+        lineTo(9.47f, 9.32f)
+        close()
+    }
+
+    /** Filled star — favourited. */
+    val StarFilled: ImageVector = filled("StarFilled") {
+        moveTo(12f, 3.6f)
+        lineTo(14.53f, 9.32f)
+        lineTo(20.75f, 9.96f)
+        lineTo(16.09f, 14.13f)
+        lineTo(17.41f, 20.24f)
+        lineTo(12f, 17.1f)
+        lineTo(6.59f, 20.24f)
+        lineTo(7.91f, 14.13f)
+        lineTo(3.25f, 9.96f)
+        lineTo(9.47f, 9.32f)
+        close()
+    }
+
     /** Stacked lines — queue/list. */
     val Queue: ImageVector = stroke("Queue") {
         moveTo(3f, 6f)
