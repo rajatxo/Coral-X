@@ -5,10 +5,13 @@ import android.content.Intent
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.SonicAudioProcessor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.rajatxo.coral.MainActivity
 import com.rajatxo.coral.audio.SimpleCrossfadeController
+import com.rajatxo.coral.playback.CoralAudioProcessors
+import com.rajatxo.coral.playback.Spatial8DProcessor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,8 +44,8 @@ class CoralPlaybackService : MediaSessionService() {
         //      at end-of-track, preventing the next track from starting.
         // Both players now use the DEFAULT renderers factory (no custom
         // audio processors). The SoundLab tab has also been removed.
-        playerA = buildPlayer(ownsSession = true)
-        playerB = buildPlayer(ownsSession = false)
+        playerA = buildPlayer(ownsSession = true, spatial8D = CoralAudioProcessors.spatial8D)
+        playerB = buildPlayer(ownsSession = false, spatial8D = CoralAudioProcessors.spatial8DStandby)
 
         activePlayer = playerA
         standbyPlayer = playerB
@@ -77,7 +80,7 @@ class CoralPlaybackService : MediaSessionService() {
         crossfadeController?.start()
     }
 
-    private fun buildPlayer(ownsSession: Boolean): ExoPlayer {
+    private fun buildPlayer(ownsSession: Boolean, spatial8D: Spatial8DProcessor): ExoPlayer {
         // The ALAC 24-bit file plays (timeline runs) but produces no sound.
         // The hardware decoder claims to support ALAC but can't handle 24-bit
         // depth — it silently produces silence.
@@ -121,6 +124,7 @@ class CoralPlaybackService : MediaSessionService() {
                 return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(SonicAudioProcessor(), spatial8D))
                     .build()
             }
         }

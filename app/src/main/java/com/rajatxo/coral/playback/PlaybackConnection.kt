@@ -36,10 +36,12 @@ enum class LoopMode { OFF, ALL, ONE }
  *   val currentSong by playback.currentSong.collectAsState()
  *   playback.playSong(song, allSongs)  // set queue + play
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object PlaybackConnection {
 
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var appContext: Context? = null
 
     // ★ Compose-observable playback state
     private val _isPlaying = MutableStateFlow(false)
@@ -77,6 +79,16 @@ object PlaybackConnection {
     private val _shuffleEnabled = MutableStateFlow(false)
     val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
 
+    // ── 8D spatial audio ──
+    private val _is8DEnabled = MutableStateFlow(false)
+    val is8DEnabled: StateFlow<Boolean> = _is8DEnabled.asStateFlow()
+
+    private val _orbitSlider = MutableStateFlow(13)
+    val orbitSlider: StateFlow<Int> = _orbitSlider.asStateFlow()
+
+    private val _ambienceSlider = MutableStateFlow(13)
+    val ambienceSlider: StateFlow<Int> = _ambienceSlider.asStateFlow()
+
     /**
      * Connect to the CoralPlaybackService and start observing playback state.
      * Call from MainActivity's LaunchedEffect.
@@ -84,6 +96,8 @@ object PlaybackConnection {
     fun connect(context: Context) {
         if (controller != null) return
         val appContext = context.applicationContext
+        this.appContext = appContext
+        restore8DState(appContext)
         val token = SessionToken(appContext, ComponentName(appContext, CoralPlaybackService::class.java))
         controllerFuture = MediaController.Builder(appContext, token).buildAsync().also { future ->
             future.addListener({
@@ -314,6 +328,54 @@ object PlaybackConnection {
         val next = !_shuffleEnabled.value
         _shuffleEnabled.value = next
         controller?.shuffleModeEnabled = next
+    }
+
+    private fun restore8DState(context: Context) {
+        val prefs = context.getSharedPreferences("coral_8d", Context.MODE_PRIVATE)
+        _orbitSlider.value = prefs.getInt("orbit_slider", 13).coerceIn(1, 25)
+        _ambienceSlider.value = prefs.getInt("ambience_slider", 13).coerceIn(1, 25)
+        val savedOn = prefs.getBoolean("enabled", false)
+        _is8DEnabled.value = savedOn
+        CoralAudioProcessors.set8DEnabled(savedOn)
+        CoralAudioProcessors.setOrbitHz(sliderToRps(_orbitSlider.value))
+        CoralAudioProcessors.setSpatialWidth(sliderToWidth(_ambienceSlider.value))
+    }
+
+    fun set8DEnabled(enabled: Boolean) {
+        _is8DEnabled.value = enabled
+        CoralAudioProcessors.set8DEnabled(enabled)
+        CoralAudioProcessors.setOrbitHz(sliderToRps(_orbitSlider.value))
+        CoralAudioProcessors.setSpatialWidth(sliderToWidth(_ambienceSlider.value))
+        appContext?.getSharedPreferences("coral_8d", Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean("enabled", enabled)?.apply()
+    }
+
+    fun setOrbitSpeed(slider: Int) {
+        val clamped = slider.coerceIn(1, 25)
+        _orbitSlider.value = clamped
+        CoralAudioProcessors.setOrbitHz(sliderToRps(clamped))
+        appContext?.getSharedPreferences("coral_8d", Context.MODE_PRIVATE)
+            ?.edit()?.putInt("orbit_slider", clamped)?.apply()
+    }
+
+    fun setSpatialAmbience(slider: Int) {
+        val clamped = slider.coerceIn(1, 25)
+        _ambienceSlider.value = clamped
+        CoralAudioProcessors.setSpatialWidth(sliderToWidth(clamped))
+        appContext?.getSharedPreferences("coral_8d", Context.MODE_PRIVATE)
+            ?.edit()?.putInt("ambience_slider", clamped)?.apply()
+    }
+
+    fun set8DPreset(p: Effect8DPreset) {
+        _orbitSlider.value = p.orbitSlider
+        _ambienceSlider.value = p.ambienceSlider
+        CoralAudioProcessors.setOrbitHz(sliderToRps(p.orbitSlider))
+        CoralAudioProcessors.setSpatialWidth(sliderToWidth(p.ambienceSlider))
+        appContext?.getSharedPreferences("coral_8d", Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putInt("orbit_slider", p.orbitSlider)
+            ?.putInt("ambience_slider", p.ambienceSlider)
+            ?.apply()
     }
 
     private fun LoopMode.toPlayerRepeatMode(): Int = when (this) {

@@ -159,48 +159,50 @@ fun CoralXScaffold(
                 content()
             }
 
-            // Header blur
-            val useRE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(Dimensions.TopBlurHeight)
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        clip = true
-                        if (useRE) {
-                            // 20dp blur — matches old Coral exactly.
-                            renderEffect = BlurEffect(20.dp.toPx(), 20.dp.toPx())
+            // Header blur (the Effect page draws its own top bar and light rays)
+            if (activeTab != LuteaTab.Effect) {
+                val useRE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(Dimensions.TopBlurHeight)
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                            clip = true
+                            if (useRE) {
+                                // 20dp blur — matches old Coral exactly.
+                                renderEffect = BlurEffect(20.dp.toPx(), 20.dp.toPx())
+                            }
                         }
-                    }
-                    .drawWithContent {
-                        if (useRE) {
-                            drawLayer(graphicsLayer)
-                        } else {
-                            drawContent()
+                        .drawWithContent {
+                            if (useRE) {
+                                drawLayer(graphicsLayer)
+                            } else {
+                                drawContent()
+                            }
+                            // ★ Soft-edged frost: solid behind the header, then a
+                            //   smoothstep feather out to the bottom edge.
+                            drawRect(
+                                brush = Brush.verticalGradient(*topMask),
+                                blendMode = BlendMode.DstIn
+                            )
                         }
-                        // ★ Soft-edged frost: solid behind the header, then a
-                        //   smoothstep feather out to the bottom edge.
-                        drawRect(
-                            brush = Brush.verticalGradient(*topMask),
-                            blendMode = BlendMode.DstIn
+                ) {
+                    if (!useRE) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawBackdrop(
+                                    backdrop = glassBackdrop,
+                                    shape = { RectangleShape },
+                                    effects = {
+                                        vibrancy()
+                                        blur(20f.dp.toPx())
+                                    }
+                                )
                         )
                     }
-            ) {
-                if (!useRE) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawBackdrop(
-                                backdrop = glassBackdrop,
-                                shape = { RectangleShape },
-                                effects = {
-                                    vibrancy()
-                                    blur(20f.dp.toPx())
-                                }
-                            )
-                    )
                 }
             }
 
@@ -244,7 +246,7 @@ fun CoralXScaffold(
                         modifier = Modifier.size(Dimensions.TopBarIconSize)
                     )
                 }
-            } else {
+            } else if (activeTab != LuteaTab.Effect) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
