@@ -109,6 +109,8 @@ class CoralPlaybackService : MediaSessionService() {
             ) {
                 // Add the pure-Java ALAC renderer FIRST — it takes priority
                 out.add(org.nift4.alacdecoder.AlacRenderer(eventHandler, eventListener, audioSink))
+                // Software MPEG-H decoder for local 360 Reality Audio / MPEG-H MP4 files
+                out.add(com.rajatxo.coral.mpegh.MpeghAudioRenderer(eventHandler, eventListener, audioSink))
                 // Then add the default renderers (for MP3, FLAC, AAC, etc.)
                 super.buildAudioRenderers(
                     context, extensionRendererMode, mediaCodecSelector,

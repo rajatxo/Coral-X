@@ -21,6 +21,7 @@ android {
     //   in its AAR metadata. AGP bumped to 8.13.2 in build.gradle.kts (root)
     //   to support 37.
     compileSdk = 37
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.rajatxo.coralx"
@@ -123,6 +124,9 @@ dependencies {
     //    (hardware decoder on some devices silently produces silence
     //    for 24-bit ALAC; this bypasses it)
     implementation(project(":misc:alacdecoder"))
+
+    // ★ MPEG-H decoder — local 360 Reality Audio / MPEG-H MP4 playback
+    implementation(project(":misc:mpeghdecoder"))
 
     // ★ Serialization — for SongCache JSON persistence + Playlist/Favorites JSON
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
