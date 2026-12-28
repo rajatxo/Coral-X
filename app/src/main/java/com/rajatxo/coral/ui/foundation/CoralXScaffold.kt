@@ -2,6 +2,9 @@ package com.rajatxo.coral.ui.foundation
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +54,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +66,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.vibrancy
+import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.screens.LuteaArcHeader
 import com.rajatxo.coral.ui.screens.LuteaSearchState
@@ -98,6 +104,11 @@ fun CoralXScaffold(
     val effBottomDp = with(density) { maxOf(systemBottom, minBottom).toDp() }
     val effTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
 
+    val imeInsets = WindowInsets.ime
+    val imeOpen by remember {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+
     // ★ Content top padding = status bar + header row height + gap.
     // Matches old Coral: 108dp total from screen top to first content.
     // (statusBar ~24dp + header 56dp + gap 28dp = ~108dp)
@@ -123,13 +134,36 @@ fun CoralXScaffold(
     var searchOpen by remember { mutableStateOf(false) }
     val searchOpenState = remember { derivedStateOf { searchOpen } }
     var showLibraryMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val searchHistoryOverlay = remember { SearchHistoryOverlayState() }
+    val searchSoundOverlay = remember(context) {
+        SearchSoundOverlayState(
+            initialTypingSoundEnabled = loadTypingSoundEnabled(context),
+            initialTypingSoundVolume = loadTypingSoundVolume(context),
+        )
+    }
+    val currentSong by PlaybackConnection.currentSong.collectAsState()
+    var searchNavHolding by remember { mutableStateOf(false) }
     LaunchedEffect(activeTab) {
         if (activeTab != LuteaTab.Library) {
             searchOpen = false
             showLibraryMenu = false
         }
+        if (activeTab != LuteaTab.Search) searchSoundOverlay.expanded = false
     }
-    BackHandler(enabled = searchOpen) { searchOpen = false }
+    BackHandler(enabled = searchSoundOverlay.expanded || searchOpen) {
+        if (searchSoundOverlay.expanded) searchSoundOverlay.expanded = false
+        else searchOpen = false
+    }
+
+    val clearAllBottom by animateDpAsState(
+        targetValue = effBottomDp + if (currentSong != null && !imeOpen) 120.dp else 56.dp,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "searchClearAllBottom",
+    )
+    val searchSoundCardBottom =
+        effBottomDp + if (currentSong != null && !imeOpen) 132.dp else 70.dp
+    val historyClearVisible = searchHistoryOverlay.simpleClearVisible
 
     // ★ Notify parent that backdrop is ready
     androidx.compose.runtime.LaunchedEffect(glassBackdrop) {
@@ -141,6 +175,8 @@ fun CoralXScaffold(
         LocalGlassBackdrop provides glassBackdrop,
         LocalSearchOpen provides searchOpenState,
         LocalSearchTrigger provides { searchOpen = true },
+        LocalSearchHistoryOverlay provides searchHistoryOverlay,
+        LocalSearchSoundOverlay provides searchSoundOverlay,
     ) {
         Box(
             modifier = Modifier
@@ -159,8 +195,8 @@ fun CoralXScaffold(
                 content()
             }
 
-            // Header blur (the Effect page draws its own top bar and light rays)
-            if (activeTab != LuteaTab.Effect) {
+            // Header blur (Effect and Search draw their own top bars)
+            if (activeTab != LuteaTab.Effect && activeTab != LuteaTab.Search) {
                 val useRE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 Box(
                     modifier = Modifier
@@ -246,7 +282,7 @@ fun CoralXScaffold(
                         modifier = Modifier.size(Dimensions.TopBarIconSize)
                     )
                 }
-            } else if (activeTab != LuteaTab.Effect) {
+            } else if (activeTab != LuteaTab.Effect && activeTab != LuteaTab.Search) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -315,14 +351,16 @@ fun CoralXScaffold(
             //   consistentNavBarPadding, so we subtract it here.
             val miniPlayerGapFromNavBar = 6.dp
             val tabCapsuleHeight = 52.dp
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(
-                        bottom = effBottomDp + tabCapsuleHeight + miniPlayerGapFromNavBar
-                    )
-            ) {
-                miniPlayer()
+            if (!(activeTab == LuteaTab.Search && imeOpen)) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            bottom = effBottomDp + tabCapsuleHeight + miniPlayerGapFromNavBar
+                        )
+                ) {
+                    miniPlayer()
+                }
             }
 
             // Bottom: Lutea's 4-tab fluid nav capsule (Home, Search, Effect, Library).
@@ -334,16 +372,40 @@ fun CoralXScaffold(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.rajatxo.coral.ui.components.CountdownLongPress(
-                    onLongPressComplete = onNavBarLongPress
+                    onLongPressComplete = onNavBarLongPress,
+                    shouldTrack = { !searchNavHolding },
                 ) {
                     LuteaTabCapsule(
                         tabs = LuteaTab.entries.toList(),
                         activeTab = activeTab,
                         onTabSelected = onTabSelected,
                         backdrop = glassBackdrop,
+                        onSearchLongPress = {
+                            if (activeTab != LuteaTab.Search) onTabSelected(LuteaTab.Search)
+                            searchSoundOverlay.expanded = true
+                        },
+                        onSearchHoldingChange = { searchNavHolding = it },
                     )
                 }
             }
+
+            if (activeTab == LuteaTab.Search) {
+                SearchClearAllOverlay(
+                    visible = historyClearVisible && !imeOpen,
+                    backdrop = glassBackdrop,
+                    onClearAll = { searchHistoryOverlay.clearAll() },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = clearAllBottom),
+                )
+            }
+
+            SearchSoundOverlay(
+                state = searchSoundOverlay,
+                backdrop = glassBackdrop,
+                visible = activeTab == LuteaTab.Search && !imeOpen,
+                bottomPadding = searchSoundCardBottom,
+            )
         }
 
         if (showLibraryMenu) {

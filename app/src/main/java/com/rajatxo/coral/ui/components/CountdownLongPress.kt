@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,11 +67,13 @@ fun CountdownLongPress(
     modifier: Modifier = Modifier,
     onLongPressComplete: () -> Unit,
     bubblePosition: BubblePosition = BubblePosition.TopCenter,
+    shouldTrack: () -> Boolean = { true },
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val currentShouldTrack by rememberUpdatedState(shouldTrack)
 
     var showBubble by remember { mutableStateOf(false) }
     var countdownNumber by remember { mutableStateOf(3) }
@@ -97,9 +100,20 @@ fun CountdownLongPress(
             while (true) {
                 val down = awaitFirstDown(requireUnconsumed = false)
 
+                if (!currentShouldTrack()) {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                    }
+                    continue
+                }
+
                 countdownJob?.cancel()
                 countdownJob = scope.launch {
                     delay(2000L)
+                    // The Search tab owns its own long-press sound card.
+                    if (!currentShouldTrack()) return@launch
                     showBubble = true
                     countdownNumber = 3
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

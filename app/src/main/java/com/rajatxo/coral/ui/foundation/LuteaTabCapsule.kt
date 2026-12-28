@@ -148,6 +148,7 @@ fun LuteaTabCapsule(
     modifier: Modifier = Modifier,
     backdrop: LayerBackdrop? = null,
     onSearchLongPress: (() -> Unit)? = null,
+    onSearchHoldingChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -232,6 +233,7 @@ fun LuteaTabCapsule(
                         SearchTabHold(
                             onComplete = onSearchLongPress,
                             backdrop = backdrop,
+                            onHoldingChange = onSearchHoldingChange,
                         ) {
                             FluidNavItem(
                                 tab = tab,

@@ -1,6 +1,7 @@
 package com.rajatxo.coral
 
 import android.app.Application
+import com.rajatxo.coral.audio.TypewriterSound
 import com.rajatxo.coral.crash.CrashHandler
 import com.rajatxo.coral.data.prefs.CrossfadeManager
 import com.rajatxo.coral.data.prefs.PlaybackHistory
@@ -13,6 +14,7 @@ class CoralApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashHandler.install(this)
+        TypewriterSound.init(this)
 
         // ★ Init all preference stores — must happen before any screen reads them
         SectionToggleManager.init(this)

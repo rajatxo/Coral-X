@@ -68,11 +68,13 @@ private val HoldCream = Color(0xFFFCF2C7)
 internal fun SearchTabHold(
     onComplete: () -> Unit,
     backdrop: LayerBackdrop? = null,
+    onHoldingChange: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val latestOnComplete by rememberUpdatedState(onComplete)
+    val latestOnHoldingChange by rememberUpdatedState(onHoldingChange)
     val vibrator = remember(context) {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -125,6 +127,7 @@ internal fun SearchTabHold(
         pulse(durationMs = 40L, amplitude = 90)
         latestOnComplete()
         holding = false
+        latestOnHoldingChange(false)
     }
 
     val bubbleAlpha by animateFloatAsState(
@@ -149,6 +152,7 @@ internal fun SearchTabHold(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         holding = true
+                        latestOnHoldingChange(true)
                         val slop = with(density) { 22.dp.toPx() }
 
                         while (true) {
@@ -161,6 +165,7 @@ internal fun SearchTabHold(
                             }
                         }
                         holding = false
+                        latestOnHoldingChange(false)
                     }
                 },
             ) {

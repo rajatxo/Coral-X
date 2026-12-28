@@ -9,10 +9,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.rajatxo.coral.ui.components.EffectVisual
 
-/** Search tab — intentionally empty for now. */
+/** Search tab — Lutea search page. */
 @Composable
 fun CoralSearchScreen() {
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+    SearchScreen()
 }
 
 /** Effect tab — Glass Bubble 8D page ported from Lutea. */

@@ -160,7 +160,7 @@ private fun CoralXRoot() {
 
     val title = when (activeTab) {
         LuteaTab.Home -> "Quick picks"
-        LuteaTab.Search -> "Search"
+        LuteaTab.Search -> ""
         LuteaTab.Effect -> ""
         LuteaTab.Library -> ""
     }
