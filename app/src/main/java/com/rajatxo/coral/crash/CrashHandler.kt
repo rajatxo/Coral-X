@@ -108,7 +108,7 @@ class CrashHandler private constructor(
         // Build the crash report
         val report = buildString {
             appendLine("═══════════════════════════════════════════════════")
-            appendLine("  Coral X — Crash Report")
+            appendLine("  Lutea — Crash Report")
             appendLine("═══════════════════════════════════════════════════")
             appendLine()
             appendLine("Time: ${Date()}")

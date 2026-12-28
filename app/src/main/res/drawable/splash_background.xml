@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Coral X splash screen background.
-    Pure black with the Coral logo centered.
+    Lutea splash screen background.
+    Pure black with the clean Lutea logo centered.
     This makes the launch feel seamless: logo → splash → app, all the
-    same pure black color, no white flash.
+    same pure black color, no white flash or baked-in shadow.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
@@ -13,7 +13,7 @@
     </item>
     <item android:gravity="center">
         <bitmap
-            android:src="@drawable/ic_launcher_foreground"
+            android:src="@drawable/splash_icon"
             android:gravity="center"
             android:tileMode="disabled" />
     </item>

@@ -186,11 +186,11 @@ fun PermissionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top)
         ) {
-            // ─── "Coral X" hero typography ──────────────────────────────
+            // ─── "Lutea" hero typography ──────────────────────────────
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Coral X",
+                text = "Lutea",
                 color = Color.White,
                 fontSize = 52.sp,
                 fontWeight = FontWeight.Bold,
@@ -254,8 +254,8 @@ fun PermissionScreen(
             ) {
                 Text(
                     text = when (hintTarget) {
-                        "notifications" -> "Coral needs notifications to control playback."
-                        "music" -> "Coral needs access to your audio files."
+                        "notifications" -> "Lutea needs notifications to control playback."
+                        "music" -> "Lutea needs access to your audio files."
                         else -> ""
                     },
                     color = Color(0xFFFF6B6B),
@@ -276,7 +276,7 @@ fun PermissionScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Coral never collects your data — your music stays on your device.",
+                text = "Lutea never collects your data — your music stays on your device.",
                 color = Color.White.copy(alpha = 0.4f),
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,

@@ -2,20 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!--
         ★ Coral X Theme — universal layout foundation.
-
-        Follows the pattern from 6+ repos (ViTune, Metrolist, ArchiveTune,
-        Convx, harmber, vivi-music):
-          - parent="android:Theme.Material.Light.NoActionBar" (platform theme)
-          - Transparent system bars (no scrim)
-          - enforceStatusBarContrast / enforceNavigationBarContrast = false
-            (prevents Android 10+ auto-injecting a grey scrim)
-          - windowDrawsSystemBarBackgrounds = true (content draws behind bars)
-          - windowLayoutInDisplayCutoutMode = shortEdges (full bleed on notches)
-          - windowMinWidthMinor/Major = 100% (no OEM letterboxing on tablets)
-          - windowContentOverlay = @null (no default status bar shadow)
+        Base values/v31 split so Android 12+ uses a clean black system splash
+        with the shadow-free icon instead of the light-theme default backdrop.
     -->
-    <style name="Theme.Coral" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@drawable/splash_background</item>
+    <style name="Theme.Coral.Base" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -27,5 +17,9 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
         <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+    </style>
+
+    <style name="Theme.Coral" parent="Theme.Coral.Base">
+        <item name="android:windowBackground">@drawable/splash_background</item>
     </style>
 </resources>

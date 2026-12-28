@@ -130,6 +130,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         AboutRow("Version", BuildConfig.VERSION_NAME)
         AboutRow("Channel", if (UpdateChannelManager.channel.value == UpdateChannelManager.UpdateChannel.STABLE) "Stable" else "Nightly")
+        AboutRow("Made by", "TG: @rajat_xo")
         }
     }
 }
