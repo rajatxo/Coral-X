@@ -772,7 +772,7 @@ fun Spiral2Player(
                         },
                     ) {
                         Icon(
-                            imageVector = CoralXIcons.Chat,
+                            imageVector = CoralXIcons.QuoteBubble,
                             contentDescription = "Lyrics",
                             tint = if (showLyrics) Color.Black.copy(alpha = 0.72f)
                             else Color.White.copy(alpha = 0.60f),
