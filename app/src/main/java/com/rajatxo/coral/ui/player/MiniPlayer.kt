@@ -41,7 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +51,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.rajatxo.coral.R
+import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.foundation.LocalGlassBackdrop
 import com.rajatxo.coral.ui.theme.CalSansFamily
@@ -331,13 +331,13 @@ fun MiniPlayer(
                 Spacer(Modifier.width(8.dp))
 
                 MiniButton(
-                    iconRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                    icon = if (isPlaying) CoralXIcons.PauseFilled else CoralXIcons.PlayFilled,
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     onClick = { playback.playPause() }
                 )
                 Spacer(Modifier.width(8.dp))
                 MiniButton(
-                    iconRes = R.drawable.ic_next,
+                    icon = CoralXIcons.ForwardFill,
                     contentDescription = "Next",
                     onClick = { playback.next() }
                 )
@@ -349,7 +349,7 @@ fun MiniPlayer(
 
 @Composable
 private fun MiniButton(
-    iconRes: Int,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
@@ -367,7 +367,7 @@ private fun MiniButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = painterResource(iconRes),
+            imageVector = icon,
             contentDescription = contentDescription,
             tint = MiniInk,
             modifier = Modifier.size(20.dp),

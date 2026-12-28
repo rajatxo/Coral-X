@@ -120,7 +120,6 @@ data class LyricsStyle(
     val minFocusDp: Dp = 72.dp,
     val lineGap: Dp = 12.dp,
     val horizontalPadding: Dp = 36.dp,
-    val fadeColor: Color = Color(0xFF0A0A0A),   // page background, for the top/bottom fade
 )
 
 private fun smooth(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }
@@ -727,25 +726,6 @@ fun LyricsView(
             }
         }
 
-        // ★ Immersive fade: top 10% and bottom 38% dissolve into the page background.
-        //   Painted as a plain overlay in the screen's own colour instead of a DstIn
-        //   pass, so the list no longer renders into an offscreen layer every frame —
-        //   that layer (plus the per-line blur) was the cost that made auto-scroll
-        //   stutter. Visually identical over the solid background.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to style.fadeColor,
-                            0.10f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            1f to style.fadeColor,
-                        )
-                    )
-                }
-        )
     }
 }
 

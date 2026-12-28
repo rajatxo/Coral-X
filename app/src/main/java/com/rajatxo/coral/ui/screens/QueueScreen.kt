@@ -1,6 +1,5 @@
 package com.rajatxo.coral.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -45,12 +44,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +53,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.rajatxo.coral.R
 import com.rajatxo.coral.data.prefs.CrossfadeManager
 import com.rajatxo.coral.data.store.FavouriteStore
 import com.rajatxo.coral.data.store.PlaylistStore
@@ -152,7 +146,7 @@ fun PlayerPanelHeader(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (isFavourite) CoralXIcons.StarFilled else CoralXIcons.Star,
+                imageVector = if (isFavourite) CoralXIcons.StarFull else CoralXIcons.StarOutline,
                 contentDescription = if (isFavourite) {
                     "Remove from favourites"
                 } else {
@@ -176,7 +170,7 @@ fun PlayerPanelHeader(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = CoralXIcons.Ellipsis,
+                imageVector = CoralXIcons.MoreHorizontal,
                 contentDescription = "More options",
                 tint = Color.White,
                 modifier = Modifier.size(22.dp),
@@ -319,7 +313,7 @@ private fun QueuePanelContent(
                 onClick = { PlaybackConnection.toggleShuffle() },
             ) { ink ->
                 Icon(
-                    imageVector = CoralXIcons.Shuffle,
+                    imageVector = CoralXIcons.ShuffleArrows,
                     contentDescription = if (shuffleEnabled) "Shuffle on" else "Shuffle off",
                     tint = ink,
                     modifier = Modifier.size(20.dp),
@@ -332,9 +326,11 @@ private fun QueuePanelContent(
                 onClick = { PlaybackConnection.cycleLoopMode() },
             ) { ink ->
                 Icon(
-                    painter = painterResource(
-                        if (loopMode == LoopMode.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-                    ),
+                    imageVector = if (loopMode == LoopMode.ONE) {
+                        CoralXIcons.RepeatOneArrows
+                    } else {
+                        CoralXIcons.RepeatArrows
+                    },
                     contentDescription = when (loopMode) {
                         LoopMode.OFF -> "Repeat off"
                         LoopMode.ALL -> "Repeat queue"
@@ -353,7 +349,7 @@ private fun QueuePanelContent(
                 onClick = {},
             ) { ink ->
                 Icon(
-                    imageVector = CoralXIcons.Infinity,
+                    imageVector = CoralXIcons.AllInclusive,
                     contentDescription = "Auto-extend with Smart Shuffle unavailable",
                     tint = ink,
                     modifier = Modifier.size(20.dp),
@@ -369,7 +365,12 @@ private fun QueuePanelContent(
                     )
                 },
             ) { ink ->
-                CrossfadeGlyph(tint = ink)
+                Icon(
+                    imageVector = CoralXIcons.Waves,
+                    contentDescription = if (crossfadeSeconds > 0) "Crossfade on" else "Crossfade off",
+                    tint = ink,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
 
@@ -562,39 +563,6 @@ private fun QueuePill(
     }
 }
 
-@Composable
-private fun CrossfadeGlyph(tint: Color) {
-    Canvas(modifier = Modifier.size(width = 24.dp, height = 16.dp)) {
-        val strokeWidth = 1.8.dp.toPx()
-        val inset = strokeWidth
-        val rising = Path().apply {
-            moveTo(inset, size.height - inset)
-            cubicTo(
-                size.width * 0.55f, size.height - inset,
-                size.width * 0.45f, inset,
-                size.width - inset, inset,
-            )
-        }
-        drawPath(
-            path = rising,
-            color = tint,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
-        val falling = Path().apply {
-            moveTo(inset, inset)
-            cubicTo(
-                size.width * 0.55f, inset,
-                size.width * 0.45f, size.height - inset,
-                size.width - inset, size.height - inset,
-            )
-        }
-        drawPath(
-            path = falling,
-            color = tint.copy(alpha = tint.alpha * 0.45f),
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
-    }
-}
 
 @Composable
 private fun QueueSectionHeader(
@@ -694,9 +662,7 @@ private fun RepeatCaption(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(
-                if (repeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-            ),
+            imageVector = if (repeatOne) CoralXIcons.RepeatOneArrows else CoralXIcons.RepeatArrows,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.70f),
             modifier = Modifier.size(14.dp),

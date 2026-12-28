@@ -74,7 +74,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,7 +84,6 @@ import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
-import com.rajatxo.coral.R
 import com.rajatxo.coral.data.store.FavouriteStore
 import com.rajatxo.coral.data.store.PlaylistStore
 import com.rajatxo.coral.domain.model.Song
@@ -415,7 +413,7 @@ fun Spiral2Player(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (isFavourite) CoralXIcons.StarFilled else CoralXIcons.Star,
+                            imageVector = if (isFavourite) CoralXIcons.StarFull else CoralXIcons.StarOutline,
                             contentDescription = if (isFavourite) {
                                 "Remove from favourites"
                             } else {
@@ -438,7 +436,7 @@ fun Spiral2Player(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = CoralXIcons.Ellipsis,
+                            imageVector = CoralXIcons.MoreHorizontal,
                             contentDescription = "More options",
                             tint = Color.White,
                             modifier = Modifier.size(22.dp),
@@ -599,7 +597,7 @@ fun Spiral2Player(
                 ) {
                     TransportButton(
                         size = 64.dp,
-                        icon = CoralXIcons.SkipPrev,
+                        icon = CoralXIcons.BackwardFill,
                         iconSize = 28.dp,
                         contentDescription = "Previous",
                         onClick = {
@@ -609,7 +607,7 @@ fun Spiral2Player(
                     )
                     TransportButton(
                         size = 88.dp,
-                        icon = if (isPlaying) CoralXIcons.PauseLucide else CoralXIcons.PlayLucide,
+                        icon = if (isPlaying) CoralXIcons.PauseFill else CoralXIcons.PlayFill,
                         iconSize = 46.dp,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         onClick = {
@@ -619,7 +617,7 @@ fun Spiral2Player(
                     )
                     TransportButton(
                         size = 64.dp,
-                        icon = CoralXIcons.SkipNext,
+                        icon = CoralXIcons.ForwardFill,
                         iconSize = 28.dp,
                         contentDescription = "Next",
                         onClick = {
@@ -640,7 +638,7 @@ fun Spiral2Player(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = CoralXIcons.VolumeLow,
+                        imageVector = CoralXIcons.VolumeDown,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.62f),
                         modifier = Modifier.size(15.dp),
@@ -705,7 +703,7 @@ fun Spiral2Player(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = CoralXIcons.VolumeHigh,
+                        imageVector = CoralXIcons.VolumeUp,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.62f),
                         modifier = Modifier.size(18.dp),
@@ -774,7 +772,7 @@ fun Spiral2Player(
                         },
                     ) {
                         Icon(
-                            imageVector = CoralXIcons.MessageSquareQuote,
+                            imageVector = CoralXIcons.Chat,
                             contentDescription = "Lyrics",
                             tint = if (showLyrics) Color.Black.copy(alpha = 0.72f)
                             else Color.White.copy(alpha = 0.60f),
@@ -783,11 +781,14 @@ fun Spiral2Player(
                     }
                     FooterButton(
                         modifier = Modifier.weight(1f),
-                        onClick = {},
+                        onClick = {
+                            showLyrics = false
+                            showQueue = false
+                        },
                     ) {
                         Icon(
-                            imageVector = CoralXIcons.Headphones,
-                            contentDescription = "Audio output",
+                            imageVector = CoralXIcons.MusicNote,
+                            contentDescription = "Player",
                             tint = Color.White.copy(alpha = 0.68f),
                             modifier = Modifier.size(20.dp),
                         )
@@ -809,7 +810,7 @@ fun Spiral2Player(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = CoralXIcons.Queue,
+                                imageVector = CoralXIcons.QueueList,
                                 contentDescription = "Queue",
                                 tint = if (showQueue) Color.Black.copy(alpha = 0.72f)
                                 else Color.White.copy(alpha = 0.60f),
@@ -827,17 +828,18 @@ fun Spiral2Player(
                                 ) {
                                     if (loopMode != LoopMode.OFF) {
                                         Icon(
-                                            painter = painterResource(
-                                                if (loopMode == LoopMode.ONE) R.drawable.ic_repeat_one
-                                                else R.drawable.ic_repeat
-                                            ),
+                                            imageVector = if (loopMode == LoopMode.ONE) {
+                                                CoralXIcons.RepeatOneArrows
+                                            } else {
+                                                CoralXIcons.RepeatArrows
+                                            },
                                             contentDescription = null,
                                             tint = Color.Black.copy(alpha = 0.72f),
                                             modifier = Modifier.size(10.dp),
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = CoralXIcons.Shuffle,
+                                            imageVector = CoralXIcons.ShuffleArrows,
                                             contentDescription = null,
                                             tint = Color.Black.copy(alpha = 0.72f),
                                             modifier = Modifier.size(10.dp),

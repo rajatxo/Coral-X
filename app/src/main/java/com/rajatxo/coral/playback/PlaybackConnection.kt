@@ -8,6 +8,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.rajatxo.coral.data.scanner.SongCache
 import com.rajatxo.coral.domain.model.Song
 import com.rajatxo.coral.service.CoralPlaybackService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,13 +83,17 @@ object PlaybackConnection {
      */
     fun connect(context: Context) {
         if (controller != null) return
-        val token = SessionToken(context, ComponentName(context, CoralPlaybackService::class.java))
-        controllerFuture = MediaController.Builder(context, token).buildAsync().also { future ->
+        val appContext = context.applicationContext
+        val token = SessionToken(appContext, ComponentName(appContext, CoralPlaybackService::class.java))
+        controllerFuture = MediaController.Builder(appContext, token).buildAsync().also { future ->
             future.addListener({
-                controller = future.get()
-                controller?.repeatMode = _loopMode.value.toPlayerRepeatMode()
-                controller?.shuffleModeEnabled = _shuffleEnabled.value
-                controller?.addListener(object : Player.Listener {
+                val c = future.get()
+                controller = c
+                // Media3 does not replay the current track to a listener attached after
+                // connecting, so a controller reconnecting to a still-playing service
+                // (e.g. after the activity was destroyed from recents) must read state now.
+                syncFromController(c, appContext)
+                c.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         _isPlaying.value = playing
                         lastDurationUpdateMs = 0L
@@ -96,6 +101,10 @@ object PlaybackConnection {
 
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                         _shuffleEnabled.value = shuffleModeEnabled
+                    }
+
+                    override fun onRepeatModeChanged(repeatMode: Int) {
+                        _loopMode.value = repeatMode.toLoopMode()
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -108,6 +117,59 @@ object PlaybackConnection {
                 })
             }, Runnable::run)
         }
+    }
+
+    /** Reconcile local state with a (re)connected MediaController's live session. */
+    private fun syncFromController(c: MediaController, context: Context) {
+        _loopMode.value = c.repeatMode.toLoopMode()
+        _shuffleEnabled.value = c.shuffleModeEnabled
+        _isPlaying.value = c.isPlaying
+
+        val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+        if (items.isNotEmpty()) {
+            if (queue.isEmpty()) {
+                val cached = SongCache.load(context).associateBy { it.id }
+                queue = items.mapNotNull { item ->
+                    val id = item.mediaId.toLongOrNull() ?: return@mapNotNull null
+                    cached[id] ?: item.toFallbackSong(id)
+                }
+                _queueVersion.value += 1L
+            }
+            val currentId = c.currentMediaItem?.mediaId?.toLongOrNull()
+            _currentSong.value = queue.firstOrNull { it.id == currentId }
+                ?: items.firstOrNull { it.mediaId?.toLongOrNull() == currentId }
+                    ?.let { item ->
+                        val id = item.mediaId.toLongOrNull() ?: return@let null
+                        SongCache.load(context).firstOrNull { it.id == id }
+                            ?: item.toFallbackSong(id)
+                    }
+            _positionMs.value = c.currentPosition.coerceAtLeast(0L)
+            val duration = c.duration
+            _durationMs.value = if (duration > 0L) duration else (_currentSong.value?.duration ?: 0L)
+        } else {
+            if (queue.isNotEmpty()) {
+                queue = emptyList()
+                _queueVersion.value += 1L
+            }
+            _currentSong.value = null
+            _positionMs.value = 0L
+            _durationMs.value = 0L
+        }
+        lastDurationUpdateMs = 0L
+    }
+
+    private fun MediaItem.toFallbackSong(id: Long): Song? {
+        val itemUri = localConfiguration?.uri ?: return null
+        val meta = mediaMetadata
+        return Song(
+            id = id,
+            title = meta.title?.toString().orEmpty(),
+            artist = meta.artist?.toString().orEmpty(),
+            album = meta.albumTitle?.toString().orEmpty(),
+            duration = 0L,
+            uri = itemUri,
+            albumArtUri = meta.artworkUri,
+        )
     }
 
     /**
@@ -260,6 +322,12 @@ object PlaybackConnection {
         LoopMode.ONE -> Player.REPEAT_MODE_ONE
     }
 
+    private fun Int.toLoopMode(): LoopMode = when (this) {
+        Player.REPEAT_MODE_ONE -> LoopMode.ONE
+        Player.REPEAT_MODE_ALL -> LoopMode.ALL
+        else -> LoopMode.OFF
+    }
+
     private fun buildMediaItem(s: Song): MediaItem = MediaItem.Builder()
         .setUri(s.uri)
         .setMediaId(s.id.toString())
@@ -277,6 +345,9 @@ object PlaybackConnection {
      * Release the controller. Call from MainActivity's DisposableEffect.
      */
     fun disconnect() {
+        // Keep visible state while audio keeps playing so reopening the app shows the
+        // mini-player immediately; connect() will sync it with the service right after.
+        val wasPlaying = controller?.isPlaying == true
         controllerFuture?.let { future ->
             if (!future.isDone) {
                 future.cancel(true)
@@ -285,7 +356,12 @@ object PlaybackConnection {
         controller?.release()
         controller = null
         controllerFuture = null
-        _isPlaying.value = false
-        _currentSong.value = null
+        if (!wasPlaying) {
+            _isPlaying.value = false
+            _currentSong.value = null
+            _positionMs.value = 0L
+            _durationMs.value = 0L
+            lastDurationUpdateMs = 0L
+        }
     }
 }
