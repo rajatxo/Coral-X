@@ -30,8 +30,8 @@ android {
         //   API 29+, so this is a safe bump.
         minSdk = 29
         targetSdk = 35
-        versionCode = 617
-        versionName = "0.5.117"
+        versionCode = 618
+        versionName = "0.5.118"
     }
 
     signingConfigs {
