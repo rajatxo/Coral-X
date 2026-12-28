@@ -59,6 +59,10 @@ object PlaybackConnection {
     /** Read-only snapshot of the current play queue (for the queue page). */
     val currentQueue: List<Song> get() = queue
 
+    /** Bumped when the queue contents change so Compose can observe it. */
+    private val _queueVersion = MutableStateFlow(0L)
+    val queueVersion: StateFlow<Long> = _queueVersion.asStateFlow()
+
     /** Index of the currently-playing song in [currentQueue], or -1. */
     val currentIndex: Int get() = _currentSong.value?.let { song ->
         queue.indexOfFirst { it.id == song.id }
@@ -67,6 +71,10 @@ object PlaybackConnection {
     // ── Loop / repeat ──
     private val _loopMode = MutableStateFlow(LoopMode.ALL)
     val loopMode: StateFlow<LoopMode> = _loopMode.asStateFlow()
+
+    // ── Shuffle ──
+    private val _shuffleEnabled = MutableStateFlow(false)
+    val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
 
     /**
      * Connect to the CoralPlaybackService and start observing playback state.
@@ -79,10 +87,15 @@ object PlaybackConnection {
             future.addListener({
                 controller = future.get()
                 controller?.repeatMode = _loopMode.value.toPlayerRepeatMode()
+                controller?.shuffleModeEnabled = _shuffleEnabled.value
                 controller?.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         _isPlaying.value = playing
                         lastDurationUpdateMs = 0L
+                    }
+
+                    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                        _shuffleEnabled.value = shuffleModeEnabled
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -146,6 +159,7 @@ object PlaybackConnection {
      */
     fun playSong(song: Song, allSongs: List<Song>) {
         queue = allSongs
+        _queueVersion.value = _queueVersion.value + 1L
         val controller = controller ?: return
         val mediaItems = allSongs.map { buildMediaItem(it) }
         val index = allSongs.indexOf(song).coerceAtLeast(0)
@@ -170,6 +184,7 @@ object PlaybackConnection {
             return
         }
         queue = queue + song
+        _queueVersion.value = _queueVersion.value + 1L
         controller.addMediaItem(buildMediaItem(song))
     }
 
@@ -198,6 +213,7 @@ object PlaybackConnection {
         controller?.stop()
         controller?.clearMediaItems()
         queue = emptyList()
+        _queueVersion.value = _queueVersion.value + 1L
         _isPlaying.value = false
         _currentSong.value = null
         _positionMs.value = 0L
@@ -230,6 +246,12 @@ object PlaybackConnection {
     fun setLoopMode(mode: LoopMode) {
         _loopMode.value = mode
         controller?.repeatMode = mode.toPlayerRepeatMode()
+    }
+
+    fun toggleShuffle() {
+        val next = !_shuffleEnabled.value
+        _shuffleEnabled.value = next
+        controller?.shuffleModeEnabled = next
     }
 
     private fun LoopMode.toPlayerRepeatMode(): Int = when (this) {

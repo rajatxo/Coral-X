@@ -14,6 +14,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -85,10 +88,12 @@ import coil3.size.Size
 import com.rajatxo.coral.R
 import com.rajatxo.coral.data.store.FavouriteStore
 import com.rajatxo.coral.data.store.PlaylistStore
+import com.rajatxo.coral.domain.model.Song
 import com.rajatxo.coral.playback.LoopMode
 import com.rajatxo.coral.playback.PlaybackConnection
 import com.rajatxo.coral.ui.icons.CoralXIcons
 import com.rajatxo.coral.ui.screens.LyricsScreen
+import com.rajatxo.coral.ui.screens.PlayerPanelHeader
 import com.rajatxo.coral.ui.screens.QueueScreen
 import com.rajatxo.coral.ui.theme.CalSansFamily
 import com.rajatxo.coral.util.CoralPalette
@@ -131,6 +136,7 @@ fun Spiral2Player(
     val positionMs by playback.positionMs.collectAsState()
     val durationMs by playback.durationMs.collectAsState()
     val loopMode by playback.loopMode.collectAsState()
+    val shuffleEnabled by playback.shuffleEnabled.collectAsState()
     val favourites by FavouriteStore.favourites.collectAsState()
     val playlists by PlaylistStore.playlists.collectAsState()
     val currentSong = song
@@ -211,6 +217,7 @@ fun Spiral2Player(
         val screenHeightPx = with(density) { maxHeight.toPx() }
         val dismissThreshold = screenHeightPx * 0.15f
 
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         // Luma's portrait metric chain: bottom-anchored rows lift each row above
@@ -386,7 +393,7 @@ fun Spiral2Player(
                         Text(
                             text = currentSong?.artist.orEmpty(),
                             color = Color.White.copy(alpha = 0.70f),
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             fontFamily = CalSansFamily,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
@@ -472,15 +479,16 @@ fun Spiral2Player(
                         }
                     }
                 }
+            }
 
-                // ─── (4) Scrubber + elapsed / −remaining ──
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .offset(y = scrubberTop.coerceAtLeast(0.dp))
-                        .padding(horizontal = 32.dp),
-                ) {
+            // ─── (4) Scrubber + time / format / −remaining ──
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .offset(y = scrubberTop.coerceAtLeast(0.dp))
+                    .padding(horizontal = 32.dp),
+            ) {
                     val progress = if (durationMs > 0L) {
                         (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     } else 0f
@@ -545,23 +553,36 @@ fun Spiral2Player(
                         positionMs
                     }
                     val remainingMs = (durationMs - elapsedMs).coerceAtLeast(0L)
+                    val hasDuration = durationMs > 0L
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = formatTime(elapsedMs),
-                            color = Color.White.copy(alpha = 0.68f),
-                            fontSize = 13.sp,
-                            fontFamily = CalSansFamily,
-                            fontWeight = FontWeight.Medium,
+                            text = if (hasDuration) formatTime(elapsedMs) else "--:--",
+                            style = ClockTextStyle,
+                            color = Color.White.copy(alpha = 0.62f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                            modifier = Modifier.weight(1f),
                         )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasDuration) {
+                                val label = audioFormatLabel(currentSong)
+                                if (label != null) {
+                                    FormatPill(label)
+                                }
+                            }
+                        }
                         Text(
-                            text = "−" + formatTime(remainingMs),
-                            color = Color.White.copy(alpha = 0.68f),
-                            fontSize = 13.sp,
-                            fontFamily = CalSansFamily,
-                            fontWeight = FontWeight.Medium,
+                            text = if (hasDuration) "−" + formatTime(remainingMs) else "--:--",
+                            style = ClockTextStyle,
+                            color = Color.White.copy(alpha = 0.62f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -671,7 +692,7 @@ fun Spiral2Player(
                                 .height(volumeTrackHeight)
                                 .clip(RoundedCornerShape(volumeTrackHeight / 2))
                                 .align(Alignment.CenterStart)
-                                .background(Color.White.copy(alpha = 0.15f))
+                                .background(Color.White.copy(alpha = 0.13f))
                         )
                         Box(
                             modifier = Modifier
@@ -679,7 +700,7 @@ fun Spiral2Player(
                                 .height(volumeTrackHeight)
                                 .clip(RoundedCornerShape(volumeTrackHeight / 2))
                                 .align(Alignment.CenterStart)
-                                .background(Color.White.copy(alpha = 0.65f))
+                                .background(Color.White.copy(alpha = 0.60f))
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -691,7 +712,46 @@ fun Spiral2Player(
                     )
                 }
 
-                // ─── (7) Bottom toolbar: lyrics · loop · queue ──
+                // ─── Panel header + lyrics/queue content (upper field) ──
+                if (showLyrics || showQueue) {
+                    PlayerPanelHeader(
+                        onClose = {
+                            showLyrics = false
+                            showQueue = false
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .statusBarsPadding()
+                            .padding(top = 28.dp),
+                    )
+                    val panelTop = topInset + 100.dp
+                    val panelBottom = scrubberTop - (if (showQueue) 0.dp else 16.dp)
+                    val panelHeight = (panelBottom - panelTop).coerceAtLeast(0.dp)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .offset(y = panelTop)
+                            .height(panelHeight),
+                    ) {
+                        if (showLyrics) {
+                            LyricsScreen(
+                                onClose = { showLyrics = false },
+                                embedded = true,
+                                bottomContentPadding = 8.dp,
+                            )
+                        }
+                        if (showQueue) {
+                            QueueScreen(
+                                onClose = { showQueue = false },
+                                embedded = true,
+                                bottomContentPadding = 12.dp,
+                            )
+                        }
+                    }
+                }
+
+                // ─── (7) Bottom toolbar: lyrics · output · queue ──
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -703,42 +763,89 @@ fun Spiral2Player(
                 ) {
                     FooterButton(
                         modifier = Modifier.weight(1f),
-                        onClick = { showLyrics = true },
+                        active = showLyrics,
+                        onClick = {
+                            if (showLyrics) {
+                                showLyrics = false
+                            } else {
+                                showQueue = false
+                                showLyrics = true
+                            }
+                        },
                     ) {
                         Icon(
                             imageVector = CoralXIcons.MessageSquareQuote,
                             contentDescription = "Lyrics",
-                            tint = Color.White.copy(alpha = 0.88f),
+                            tint = if (showLyrics) Color.Black.copy(alpha = 0.72f)
+                            else Color.White.copy(alpha = 0.60f),
                             modifier = Modifier.size(20.dp),
                         )
                     }
                     FooterButton(
                         modifier = Modifier.weight(1f),
-                        onClick = { playback.cycleLoopMode() },
+                        onClick = {},
                     ) {
                         Icon(
-                            painter = painterResource(
-                                if (loopMode == LoopMode.ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-                            ),
-                            contentDescription = when (loopMode) {
-                                LoopMode.OFF -> "Loop off"
-                                LoopMode.ALL -> "Loop queue"
-                                LoopMode.ONE -> "Loop this song"
-                            },
-                            tint = Color.White.copy(alpha = if (loopMode == LoopMode.OFF) 0.45f else 0.88f),
+                            imageVector = CoralXIcons.Headphones,
+                            contentDescription = "Audio output",
+                            tint = Color.White.copy(alpha = 0.68f),
                             modifier = Modifier.size(20.dp),
                         )
                     }
                     FooterButton(
                         modifier = Modifier.weight(1f),
-                        onClick = { showQueue = true },
+                        active = showQueue,
+                        onClick = {
+                            if (showQueue) {
+                                showQueue = false
+                            } else {
+                                showLyrics = false
+                                showQueue = true
+                            }
+                        },
                     ) {
-                        Icon(
-                            imageVector = CoralXIcons.Queue,
-                            contentDescription = "Queue",
-                            tint = Color.White.copy(alpha = 0.88f),
+                        Box(
                             modifier = Modifier.size(20.dp),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = CoralXIcons.Queue,
+                                contentDescription = "Queue",
+                                tint = if (showQueue) Color.Black.copy(alpha = 0.72f)
+                                else Color.White.copy(alpha = 0.60f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (loopMode != LoopMode.OFF || shuffleEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 6.dp, y = (-6).dp)
+                                        .size(15.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.56f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (loopMode != LoopMode.OFF) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (loopMode == LoopMode.ONE) R.drawable.ic_repeat_one
+                                                else R.drawable.ic_repeat
+                                            ),
+                                            contentDescription = null,
+                                            tint = Color.Black.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(10.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = CoralXIcons.Shuffle,
+                                            contentDescription = null,
+                                            tint = Color.Black.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(10.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -762,18 +869,9 @@ fun Spiral2Player(
                             .width(60.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.65f))
+                            .background(Color.White.copy(alpha = 0.60f))
                     )
                 }
-            }
-
-            // ─── Pages: lyrics (Lutea word-by-word) and queue ──
-            if (showLyrics) {
-                LyricsScreen(onClose = { showLyrics = false })
-            }
-            if (showQueue) {
-                QueueScreen(onClose = { showQueue = false })
-            }
         }
     }
 }
@@ -837,6 +935,7 @@ private fun TransportButton(
 @Composable
 private fun FooterButton(
     modifier: Modifier = Modifier,
+    active: Boolean = false,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -851,6 +950,14 @@ private fun FooterButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.56f))
+            )
+        }
         content()
     }
 }
@@ -881,6 +988,61 @@ private fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+/** Tabular clock style used by the 3-column scrubber time row. */
+private val ClockTextStyle = TextStyle(
+    fontFamily = CalSansFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 13.sp,
+    fontFeatureSettings = "tnum",
+)
+
+/** Centered file-format capsule shown between elapsed and remaining time. */
+@Composable
+private fun FormatPill(label: String) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(modifier = Modifier.size(width = 13.dp, height = 10.dp)) {
+            val barWidth = 1.6.dp.toPx()
+            val gap = 2.2.dp.toPx()
+            val heights = listOf(0.45f, 1f, 0.7f, 0.55f)
+            heights.forEachIndexed { i, fraction ->
+                val h = size.height * fraction
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.72f),
+                    topLeft = androidx.compose.ui.geometry.Offset(i * (barWidth + gap), size.height - h),
+                    size = androidx.compose.ui.geometry.Size(barWidth, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = CalSansFamily,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Derive a short file-format label from the song's URI extension. */
+private fun audioFormatLabel(song: Song?): String? {
+    val segment = song?.uri?.lastPathSegment ?: return null
+    val ext = segment.substringAfterLast('.', "").uppercase()
+    if (!Regex("[A-Z0-9]{2,5}").matches(ext)) return null
+    return when (ext) {
+        "M4A", "MP4" -> "AAC"
+        else -> ext
+    }
 }
 
 /** m:ss formatter — used for both elapsed and remaining times. */

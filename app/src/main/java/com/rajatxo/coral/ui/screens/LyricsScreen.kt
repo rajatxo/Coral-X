@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajatxo.coral.R
@@ -57,6 +58,8 @@ import kotlinx.coroutines.delay
 fun LyricsScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
+    bottomContentPadding: Dp = 0.dp,
 ) {
     val currentSong by PlaybackConnection.currentSong.collectAsState()
     val positionState = PlaybackConnection.positionMs.collectAsState()
@@ -108,66 +111,73 @@ fun LyricsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0A)),
+            .then(if (embedded) Modifier else Modifier.background(Color(0xFF0A0A0A))),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .then(
+                    if (embedded) {
+                        Modifier.padding(bottom = bottomContentPadding)
+                    } else {
+                        Modifier.statusBarsPadding().navigationBarsPadding()
+                    }
+                ),
         ) {
-            // ── Top bar: back button ──
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
+            if (!embedded) {
+                // ── Top bar: back button ──
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onClose,
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_left),
-                        contentDescription = "Back to player",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onClose,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_left),
+                            contentDescription = "Back to player",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+
+                // ── Song title + artist ──
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = currentSong?.title ?: "Nothing playing",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontFamily = BillieEilishFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = currentSong?.artist ?: "",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 13.sp,
+                        fontFamily = CalSansFamily,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
                     )
                 }
-            }
-
-            // ── Song title + artist ──
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = currentSong?.title ?: "Nothing playing",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontFamily = BillieEilishFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = currentSong?.artist ?: "",
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 13.sp,
-                    fontFamily = CalSansFamily,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                )
             }
 
             // ── Lyrics content ──

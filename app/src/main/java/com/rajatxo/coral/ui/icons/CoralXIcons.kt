@@ -1482,6 +1482,26 @@ object CoralXIcons {
         arcTo(2f, 2f, 0f, true, true, 14f, 12f)
     }
 
+    /** Lucide Headphones — audio output glyph in the player footer. */
+    val Headphones: ImageVector = stroke("Headphones") {
+        moveTo(3f, 14f)
+        horizontalLineToRelative(3f)
+        arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+        verticalLineToRelative(3f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+        horizontalLineTo(5f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+        verticalLineToRelative(-7f)
+        arcToRelative(9f, 9f, 0f, false, true, 18f, 0f)
+        verticalLineToRelative(7f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+        horizontalLineToRelative(-1f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+        verticalLineToRelative(-3f)
+        arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+        horizontalLineToRelative(3f)
+    }
+
     /**
      * Lucide logs (MIT) — list with dots and lines.
      * Used for the queue button in the Spiral player bottom row.

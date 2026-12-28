@@ -7,8 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -114,10 +113,7 @@ fun MiniPlayer(
     val scale = remember { Animatable(1f) }
 
     val maxSwipeUpPx = with(density) { 60.dp.toPx() }
-
-    var dragDirection: Int? by remember { mutableStateOf(null) }
-    var totalDragX by remember { mutableStateOf(0f) }
-    var totalDragY by remember { mutableStateOf(0f) }
+    val swipeUpThresholdPx = with(density) { 24.dp.toPx() }
 
     // ★ Read Cynthia customization prefs — arc dial changes apply LIVE
     val miniPlayerCustom by com.rajatxo.coral.data.prefs.CynthiaMiniPlayerCustomization
@@ -171,75 +167,101 @@ fun MiniPlayer(
                     (1f - (abs(offsetY.value) / maxSwipeUpPx)).coerceIn(0f, 1f)
             }
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = {
-                        dragDirection = null
-                        totalDragX = 0f
-                        totalDragY = 0f
-                        scope.launch { scale.snapTo(0.96f) }
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        totalDragX += dragAmount.x
-                        totalDragY += dragAmount.y
-
-                        if (dragDirection == null) {
-                            if (abs(totalDragX) > 20f || abs(totalDragY) > 20f) {
-                                dragDirection = if (abs(totalDragX) > abs(totalDragY)) 0 else 1
-                            }
+                // One pointer handler for tap / swipe-up / swipe-away. Child
+                // play/next buttons consume their own events, so only an
+                // unconsumed short press expands the player.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downConsumed = down.isConsumed
+                    val downTime = down.uptimeMillis
+                    var totalX = 0f
+                    var totalY = 0f
+                    var dragAxis: Int? = null // 0 = horizontal, 1 = vertical
+                    var upChange: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                    var canceled = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            canceled = true
+                            break
                         }
-
-                        when (dragDirection) {
-                            0 -> scope.launch { offsetX.snapTo(totalDragX) }
-                            1 -> {
-                                if (totalDragY < 0) {
-                                    scope.launch { offsetY.snapTo(totalDragY * 0.4f) }
-                                }
-                            }
+                        if (!change.pressed) {
+                            upChange = change
+                            break
                         }
-                    },
-                    onDragEnd = {
-                        scope.launch { scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) }
-                        when (dragDirection) {
+                        val delta = change.positionChange()
+                        totalX += delta.x
+                        totalY += delta.y
+                        if (dragAxis == null &&
+                            (abs(totalX) > viewConfiguration.touchSlop || abs(totalY) > viewConfiguration.touchSlop)
+                        ) {
+                            dragAxis = if (abs(totalX) > abs(totalY)) 0 else 1
+                            scope.launch { scale.animateTo(0.96f, tween(90)) }
+                        }
+                        when (dragAxis) {
                             0 -> {
-                                if (abs(totalDragX) > screenWidthPx * 0.4f) {
-                                    val target = if (totalDragX < 0) -screenWidthPx else screenWidthPx
-                                    scope.launch {
-                                        offsetX.animateTo(target, tween(200))
-                                        onDismiss()
-                                        delay(100)
-                                        offsetX.snapTo(0f)
-                                    }
-                                } else {
-                                    scope.launch {
-                                        offsetX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-                                    }
-                                }
+                                change.consume()
+                                scope.launch { offsetX.snapTo(totalX) }
                             }
                             1 -> {
-                                if (totalDragY < -30f) {
-                                    scope.launch {
-                                        offsetY.animateTo(-maxSwipeUpPx * 2f, tween(200))
-                                        onExpand()
-                                        // Reset so the capsule is visible again when the player closes.
-                                        offsetY.snapTo(0f)
-                                    }
-                                } else {
-                                    scope.launch {
-                                        offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-                                    }
+                                change.consume()
+                                if (totalY < 0f) {
+                                    scope.launch { offsetY.snapTo(totalY * 0.4f) }
                                 }
                             }
                         }
-                    },
-                    onDragCancel = {
+                    }
+                    if (canceled) {
                         scope.launch {
                             scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
                             offsetX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
                             offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
                         }
+                        return@awaitEachGesture
                     }
-                )
+                    when (dragAxis) {
+                        null -> {
+                            val up = upChange
+                            val isTap = !downConsumed && up != null && !up.isConsumed &&
+                                up.uptimeMillis - downTime <= viewConfiguration.longPressTimeoutMillis
+                            if (isTap) onExpand()
+                        }
+                        0 -> {
+                            scope.launch { scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) }
+                            if (abs(totalX) > screenWidthPx * 0.4f) {
+                                val target = if (totalX < 0) -screenWidthPx else screenWidthPx
+                                scope.launch {
+                                    offsetX.animateTo(target, tween(200))
+                                    onDismiss()
+                                    delay(100)
+                                    offsetX.snapTo(0f)
+                                }
+                            } else {
+                                scope.launch {
+                                    offsetX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                }
+                            }
+                        }
+                        1 -> {
+                            scope.launch { scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) }
+                            if (totalY < -swipeUpThresholdPx) {
+                                scope.launch {
+                                    offsetY.animateTo(-maxSwipeUpPx * 2f, tween(180))
+                                    onExpand()
+                                    // Keep the capsule hidden while the full player slides in,
+                                    // then reset so it is visible as soon as the player closes.
+                                    delay(350)
+                                    offsetY.snapTo(0f)
+                                }
+                            } else {
+                                scope.launch {
+                                    offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                }
+                            }
+                        }
+                    }
+                }
             }
     ) {
         Box(
@@ -250,12 +272,6 @@ fun MiniPlayer(
                 .clip(pillShape)
                 .then(glassSurface)
                 .border(width = 0.8.dp, brush = MiniRimLight, shape = pillShape)
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onExpand,
-                    onLongClick = onLongPress
-                )
         ) {
             Row(
                 modifier = Modifier
